@@ -54,7 +54,7 @@ test('other guides are byte-for-byte unchanged', () => {
 });
 
 test('admin, robots and existing security headers untouched', () => {
-  for (const f of ['functions/_middleware.js', 'functions/_shared.js', 'public/robots.txt', 'wrangler.toml', 'cron-worker/wrangler.toml']) {
+  for (const f of ['functions/_middleware.js', 'functions/_shared.js', 'public/robots.txt', 'cron-worker/wrangler.toml']) {
     assert.equal(readFileSync(f, 'utf8'), baseFile(f), `${f} unchanged`);
   }
 });
@@ -64,4 +64,18 @@ test('migrations are additive: no DROP, DELETE or ALTER of existing tables', () 
     const sql = readFileSync(f, 'utf8').replace(/--.*$/gm, '');
     assert.doesNotMatch(sql, /^\s*(DROP\s|DELETE\s+FROM|ALTER\s+TABLE|UPDATE\s+\w+\s+SET|REPLACE\s+INTO)/im, f);
   }
+});
+
+test('wrangler.toml: production binding unchanged, preview bound to the isolated database', () => {
+  const now = readFileSync('wrangler.toml', 'utf8');
+  const before = baseFile('wrangler.toml');
+  const marker = 'ENVIRONMENT = "production"';
+  const prodSection = s => s.slice(0, s.indexOf(marker) + marker.length);
+  assert.ok(before.includes(marker) && now.includes(marker));
+  assert.equal(prodSection(now), prodSection(before), 'production config (everything through [vars]) is byte-identical');
+  const preview = now.slice(now.indexOf('[[env.preview'));
+  assert.match(preview, /\[\[env\.preview\.d1_databases\]\][^[]*database_id = "4bcada22-5fb9-40b0-991e-bd0ddbbc6011"/);
+  assert.doesNotMatch(preview, /2071ab8c-f315-452e-92b3-547f1f1018e8/, 'preview never points at production D1');
+  assert.match(preview, /PREVIEW_DB_ISOLATED = "true"/);
+  assert.match(preview, /ENVIRONMENT = "preview"/);
 });

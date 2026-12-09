@@ -20,6 +20,14 @@ database_id = "2071ab8c-f315-452e-92b3-547f1f1018e8"
 [vars]
 ENVIRONMENT = "production"
 
-[env.preview]
+# Preview deployments get their own isolated D1 database so booking tests can
+# never write customer data into production. Bindings are non-inheritable in
+# Pages config, so preview must declare its D1 binding and vars explicitly.
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "fijiboundless-preview"
+database_id = "4bcada22-5fb9-40b0-991e-bd0ddbbc6011"
+
 [env.preview.vars]
 ENVIRONMENT = "preview"
+PREVIEW_DB_ISOLATED = "true"
