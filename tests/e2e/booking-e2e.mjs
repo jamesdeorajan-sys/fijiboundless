@@ -58,8 +58,8 @@ for (const { label, opts } of viewports) {
   ok(`${label}: homepage has no horizontal scroll`, overflowHome <= 0, `overflow ${overflowHome}px`);
 
   await page.goto(BASE + '/accessible-transport', { waitUntil: 'networkidle' });
-  ok(`${label}: transport page lists providers`, (await page.locator('article').count()) >= 2);
-  ok(`${label}: no partnership claimed`, (await page.getByText('no commercial agreement').count()) >= 2);
+  ok(`${label}: transport page lists 3 providers incl. Care Mobility`, (await page.locator('article').count()) === 3 && await page.getByRole('heading', { name: 'Care Mobility' }).isVisible());
+  ok(`${label}: no partnership claimed`, (await page.getByText('no commercial agreement').count()) === 3);
   await page.screenshot({ path: `shots/${label}-transport.png`, fullPage: true });
   await axe(page, `${label} /accessible-transport`);
   await page.getByRole('link', { name: 'Request transport with Tourist Transport Fiji (TTF)' }).click();

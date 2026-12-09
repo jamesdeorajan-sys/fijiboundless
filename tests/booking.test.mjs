@@ -152,7 +152,7 @@ for (const [name, over, field] of [
   ['zero passengers', { passengers: 0 }, 'passengers'],
   ['unknown wheelchair type', { wheelchair_type: 'hovercraft' }, 'wheelchair_type'],
   ['unknown provider', { preferred_provider: 'made-up-co' }, 'preferred_provider'],
-  ['non-public provider', { preferred_provider: 'care-mobility-fiji' }, 'preferred_provider'],
+  ['non-public provider', { preferred_provider: 'ability-fiji' }, 'preferred_provider'],
   ['return before outbound', { trip_type: 'return', return_date: future(5), return_time: '09:00' }, 'return_date'],
   ['return missing', { trip_type: 'return' }, 'return_date'],
   ['missing pickup', { pickup: '  ' }, 'pickup'],

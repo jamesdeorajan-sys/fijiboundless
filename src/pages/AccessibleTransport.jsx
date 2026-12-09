@@ -31,7 +31,7 @@ export default function AccessibleTransport() {
     <div>
       <section style={s.hero}>
         <div style={s.heroInner}>
-          <p style={s.eyebrow}>Accessible transport · Viti Levu</p>
+          <p style={s.eyebrow}>Accessible transport · Nadi · Suva</p>
           <h1 style={s.h1}>Wheelchair-accessible transfers in Fiji, booked by people who check</h1>
           <p style={s.sub}>
             Fiji now has more than one lift-equipped tourist vehicle — but they are few, and they book out. Tell us your
