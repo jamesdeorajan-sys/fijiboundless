@@ -70,7 +70,7 @@ export default function Nav() {
           </div>
         </nav>
 
-        <Link to="/search" className="nav-cta" style={s.cta}>Plan a Trip</Link>
+        <Link to="/book-transport?from=%2Fnav" className="nav-cta" style={s.cta}>Book Transport</Link>
 
         {/* Mobile toggle */}
         <button
@@ -87,6 +87,8 @@ export default function Nav() {
       {open && (
         <nav style={s.mobileMenu} aria-label="Mobile navigation">
           {[
+            ['Book Accessible Transport', '/book-transport?from=%2Fnav'],
+            ['Accessible Transport Operators', '/accessible-transport'],
             ['Find Facilities', '/search'],
             ['Hotels', '/search?category=hotel'],
             ['Accessible Toilets', '/search?category=toilet'],
@@ -159,7 +161,7 @@ const s = {
   cta: {
     marginLeft: 'auto',
     padding: '8px 20px',
-    background: '#E8634A',
+    background: '#B83E26', // WCAG AA contrast with the light text (5.4:1)
     color: '#FDFAF5',
     borderRadius: 6,
     fontSize: '0.88rem',

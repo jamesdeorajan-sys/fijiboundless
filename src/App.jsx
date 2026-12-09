@@ -17,6 +17,8 @@ import NotFound from './pages/NotFound.jsx'
 import About from './pages/About.jsx'
 import Partner from './pages/Partner.jsx'
 import Contact from './pages/Contact.jsx'
+import BookTransport from './pages/BookTransport.jsx'
+import AccessibleTransport from './pages/AccessibleTransport.jsx'
 
 export default function App() {
   return (
@@ -40,6 +42,8 @@ export default function App() {
           <Route path="/about"                   element={<About />} />
           <Route path="/partner"                 element={<Partner />} />
           <Route path="/contact"                 element={<Contact />} />
+          <Route path="/book-transport"          element={<BookTransport />} />
+          <Route path="/accessible-transport"    element={<AccessibleTransport />} />
           <Route path="*"                        element={<NotFound />} />
         </Routes>
       </main>

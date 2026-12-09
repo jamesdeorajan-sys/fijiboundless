@@ -242,3 +242,13 @@ img { display: block; max-width: 100%; }
     content: '';
   }
 }
+
+/* ── Accessible transport booking ─────────────────────────────────────────── */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.bk-row { display: flex; gap: 14px; }
+@media (max-width: 560px) {
+  .bk-row { flex-direction: column; gap: 16px; }
+}

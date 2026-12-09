@@ -337,25 +337,26 @@ export const GUIDES = [
   {
     slug: 'fiji-accessible-transport',
     title: 'Accessible Transport in Fiji: The Complete 2026 Guide | FijiBoundless',
-    description: 'Everything on accessible transport in Fiji — the only wheelchair-lift vehicle in the country, airport assistance, ferry realities, and what to pre-book before you land.',
+    description: 'Everything on accessible transport in Fiji — the operators running wheelchair-lift vehicles, airport assistance, ferry realities, and what to pre-book before you land.',
     h1: 'Accessible Transport in Fiji: The Complete 2026 Guide',
+    lastUpdated: '2026-12-10',
     intro: [
-      "Ground transport is the single biggest planning gap for wheelchair users visiting Fiji, and it's worth knowing the honest picture before you arrive: as far as our research has identified, Tourist Transport Fiji (TTF) operates the only wheelchair-lift vehicle in the country — a Toyota van fitted with a Braun 250kg lift, based at Port Denarau and serving all major hotels plus the cruise ship wharf. It's a single unit rather than a fleet, so book it well ahead of arrival rather than assuming availability on short notice.",
-      "Rosie Holidays runs a broader accessible vehicle fleet for airport transfers and island tours, which is worth confirming as a second option alongside TTF, particularly if your dates don't line up with TTF's van. Outside of these two operators, standard taxis and resort shuttles in Fiji are rarely wheelchair accessible, so don't plan around finding one on arrival.",
+      "Ground transport is the single biggest planning gap for wheelchair users visiting Fiji. The picture has improved: earlier research (including our own) described a single wheelchair-lift vehicle in the country, but that is no longer accurate. Tourist Transport Fiji (TTF) lists a vehicle with a BraunAbility platform lift (published limit 330 kg for chair plus person, up to eight passengers), and Accessible Fiji — the accessible-travel arm of Rosie Travel Group — publishes two lift-equipped electric LDV MIFA 9 vans, alongside Rosie Holidays' wider fleet of mobility-assistance vehicles.",
+      "That is still a small number of vehicles for the whole tourist market, concentrated around Nadi, so pre-book rather than expecting one on arrival. Standard taxis and most resort shuttles are not wheelchair accessible. If you are not sure which operator suits your chair, you can send one request through our accessible transport booking form and our Fiji team will check vehicle fit and price with the operators for you.",
       "At Nadi International Airport, aircraft boarding assistance (ambulift or aisle chair) is arranged through your airline rather than through ground transport operators — request it at booking or at least 48 hours ahead. Inter-island transport is a different picture again: ferries and catamarans board via crew-assisted manual lifting rather than a mechanical lift, and gangway conditions are tide-dependent at floating-pontoon terminals like Port Denarau. Power wheelchair users should confirm chair weight and dimensions with any operator, whether it's a road transfer or a boat, well before travel — this is the detail most likely to cause a booking to fall through at the last minute.",
     ],
     faqs: [
       {
         q: 'Is there a wheelchair accessible taxi in Fiji?',
-        a: "Not in the way you might expect from other countries. Standard taxis in Fiji are not wheelchair accessible. Tourist Transport Fiji (TTF) operates the only wheelchair-lift vehicle we've identified, and Rosie Holidays runs an accessible vehicle fleet — both need to be pre-booked rather than hailed.",
+        a: "Not in the way you might expect from other countries. Standard taxis in Fiji are not wheelchair accessible. Accessible transfers come from a small number of operators with lift-equipped vehicles — currently Tourist Transport Fiji and Accessible Fiji (Rosie Travel Group) — and need to be pre-booked rather than hailed.",
       },
       {
         q: 'Can I get a wheelchair lift vehicle from Nadi airport?',
-        a: "Yes — Tourist Transport Fiji's lift-equipped van is based at Port Denarau and serves Nadi Airport transfers, along with major hotels and the cruise wharf. Book ahead, since it's a single vehicle rather than a fleet.",
+        a: "Yes. Both Tourist Transport Fiji and Accessible Fiji publish wheelchair-lift airport transfers from Nadi International Airport to Nadi, Denarau and Coral Coast hotels. Vehicle numbers are small, so book ahead and give your chair's weight and width when you request it.",
       },
       {
         q: 'How do I book accessible transport between islands?',
-        a: "Inter-island transport is by boat or small aircraft rather than road vehicle, so 'accessible transport' there means confirming assisted boarding with the ferry or airline directly. Neither TTF nor Rosie Holidays operate boats themselves — they're for transfers on Viti Levu.",
+        a: "Inter-island transport is by boat or small aircraft rather than road vehicle, so 'accessible transport' there means confirming assisted boarding with the ferry or airline directly. The road-transfer operators above work on Viti Levu; they don't run the boats.",
       },
       {
         q: 'Are Fiji ferries wheelchair accessible?',
@@ -363,7 +364,7 @@ export const GUIDES = [
       },
       {
         q: 'What transport is available for power wheelchair users?',
-        a: "The same operators — TTF and Rosie Holidays — but confirm your chair's weight and dimensions when booking, since vehicle lifts and ramps have real capacity limits. For inter-island travel, declare weight and battery type to the ferry or airline in advance.",
+        a: "Lift-equipped vehicles from Tourist Transport Fiji and Accessible Fiji. Lifts have real capacity and width limits (TTF publishes 330 kg and 66 cm), and Accessible Fiji states it cannot currently carry electric mobility scooters, so confirm your chair's weight and dimensions when booking. For inter-island travel, declare weight and battery type to the ferry or airline in advance.",
       },
     ],
     facilityQueries: [

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import BookingCTA from '../components/BookingCTA.jsx'
 import { Link } from 'react-router-dom'
 import { getGuide } from '../data/guides.js'
 import { useSEO } from '../hooks/useSEO.js'
@@ -69,6 +70,8 @@ export default function Guide({ slug }) {
         <div style={s.intro}>
           {guide.intro.map((p, i) => <p key={i} style={s.introPara}>{p}</p>)}
         </div>
+
+        <BookingCTA />
 
         <div style={s.searchCta}>
           <Link to={guide.searchLink} style={s.searchCtaBtn}>

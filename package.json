@@ -16,7 +16,9 @@
     "db:northern": "wrangler d1 execute fijiboundless --local --file=database/northern-expansion.sql",
     "db:northern:remote": "wrangler d1 execute fijiboundless --file=database/northern-expansion.sql",
     "pages:dev": "wrangler pages dev dist --d1=DB=fijiboundless",
-    "deploy": "npm run build && wrangler pages deploy dist"
+    "deploy": "npm run build && wrangler pages deploy dist",
+    "test": "node --no-warnings --test tests/*.test.mjs",
+    "db:bookings": "wrangler d1 execute fijiboundless --local --file=database/migrations/009-transport-bookings.sql"
   },
   "dependencies": {
     "react": "^18.3.0",

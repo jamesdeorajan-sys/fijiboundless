@@ -17,6 +17,8 @@ export default function Footer() {
             <Link to="/search?category=hotel" style={s.footLink}>Accessible Hotels</Link>
             <Link to="/search?category=toilet" style={s.footLink}>Accessible Toilets</Link>
             <Link to="/search?category=beach" style={s.footLink}>Beaches</Link>
+            <Link to="/accessible-transport" style={s.footLink}>Accessible Transport</Link>
+            <Link to="/book-transport?from=%2Ffooter" style={s.footLink}>Book a Transfer</Link>
           </div>
           <div>
             <p style={s.colHead}>Regions</p>
@@ -88,7 +90,7 @@ const s = {
     flexWrap: 'wrap', gap: 12,
   },
   copy: { fontSize: '0.78rem', color: 'rgba(253,250,245,0.35)' },
-  copyLink: { color: 'rgba(168,213,186,0.7)', textDecoration: 'none' },
+  copyLink: { color: 'rgba(168,213,186,0.85)', textDecoration: 'underline' },
   liveRow: { display: 'flex', alignItems: 'center', gap: 6 },
   liveDot: {
     width: 7, height: 7, borderRadius: '50%',

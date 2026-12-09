@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import VerifiedBadge from '../components/VerifiedBadge.jsx'
+import BookingCTA from '../components/BookingCTA.jsx'
 
 const FEATURE_ROWS = [
   { section: 'Mobility & Access' },
@@ -260,6 +261,11 @@ export default function Facility() {
           )}
         </aside>
       </div>
+
+      <BookingCTA
+        heading={`Getting to ${facility.name} with a wheelchair?`}
+        text="Request a wheelchair-accessible transfer here. Our Fiji team matches a lift or ramp vehicle to your chair and confirms the price with you."
+      />
     </div>
   )
 }

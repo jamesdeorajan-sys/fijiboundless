@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useSEO } from '../hooks/useSEO.js'
+import ProviderCards from '../components/ProviderCards.jsx'
 
 const ORGANIZATION_JSON_LD = {
   '@context': 'https://schema.org',
@@ -121,6 +122,26 @@ export default function Home() {
                 <span style={s.statLabel}>{label}</span>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Accessible transport ── */}
+      <section style={s.section} aria-labelledby="home-transport-title">
+        <div style={s.container}>
+          <h2 id="home-transport-title" style={s.sectionTitle}>Wheelchair-accessible transport</h2>
+          <p style={{ maxWidth: 680, color: '#4A3F2F', lineHeight: 1.65, marginBottom: 22 }}>
+            Getting from the airport is the hardest part of an accessible Fiji trip. Compare the operators with
+            lift-equipped vehicles, then send one request — our Fiji team matches a vehicle to your chair and confirms the price.
+          </p>
+          <ProviderCards compact from="/" />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 22 }}>
+            <Link to="/book-transport?from=%2F" style={{ padding: '13px 24px', minHeight: 44, background: '#B83E26', color: '#FDFAF5', borderRadius: 8, fontWeight: 700 }}>
+              Request accessible transport
+            </Link>
+            <Link to="/accessible-transport" style={{ padding: '13px 24px', minHeight: 44, border: '2px solid #0D2B3E', color: '#0D2B3E', borderRadius: 8, fontWeight: 700 }}>
+              Compare all operators
+            </Link>
           </div>
         </div>
       </section>

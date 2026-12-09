@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import BookingAdmin from './admin/BookingAdmin.jsx'
 
 const CATEGORIES = ['toilet', 'hotel', 'restaurant', 'beach', 'transport', 'attraction', 'village', 'ferry']
 const DIVISIONS  = ['Western', 'Central', 'Northern', 'Eastern']
@@ -96,10 +97,11 @@ function AdminPanel({ password }) {
     <div style={s.page}>
       <section style={s.hero}>
         <h1 style={s.heroTitle}>Admin panel</h1>
-        <p style={s.heroSub}>Add facilities, record accessibility assessments, submit verifications, and manage live alerts.</p>
+        <p style={s.heroSub}>Manage transport booking requests, add facilities, record accessibility assessments, submit verifications, and manage live alerts.</p>
       </section>
 
       <div style={s.container}>
+        <BookingAdmin password={password} />
         <AddFacilityForm adminPost={adminPost} onCreated={loadFacilities} />
         <AccessibilityFeaturesForm adminPost={adminPost} facilities={facilities} />
         <VerificationForm adminPost={adminPost} facilities={facilities} />

@@ -1,0 +1,67 @@
+// Regression: existing URLs, SEO assets and guide content are preserved.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { GUIDES } from '../src/data/guides.js';
+import { onRequestGet as sitemap } from '../functions/sitemap.xml.js';
+
+// Baseline = the commit this feature branch started from.
+const BASE = process.env.REGRESSION_BASE || '9d598604db2725df9286052ade65f2e75e153eb8';
+const baseFile = path => execSync(`git show ${BASE}:${path}`, { encoding: 'utf8' });
+
+test('every route that existed before still exists', () => {
+  const routes = src => [...src.matchAll(/path="([^"]+)"/g)].map(m => m[1]);
+  const before = routes(baseFile('src/App.jsx'));
+  const after = routes(readFileSync('src/App.jsx', 'utf8'));
+  for (const r of before) assert.ok(after.includes(r), `route ${r} preserved`);
+  assert.ok(after.includes('/book-transport') && after.includes('/accessible-transport'));
+});
+
+test('every guide slug that existed before still exists', () => {
+  const before = [...baseFile('src/data/guides.js').matchAll(/slug: '([^']+)'/g)].map(m => m[1]);
+  const after = GUIDES.map(g => g.slug);
+  assert.ok(before.length > 0);
+  for (const slug of before) assert.ok(after.includes(slug), `guide ${slug} preserved`);
+});
+
+test('sitemap keeps every previous URL and adds the transport pages', async () => {
+  const xml = await (await sitemap()).text();
+  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+  const baseRoutes = [...baseFile('functions/sitemap.xml.js').matchAll(/path: '([^']+)'/g)].map(m => m[1]);
+  for (const r of baseRoutes) assert.ok(locs.includes(`https://fijiboundless.com${r}`), `sitemap keeps ${r}`);
+  for (const g of GUIDES) assert.ok(locs.includes(`https://fijiboundless.com/guides/${g.slug}`));
+  assert.ok(locs.includes('https://fijiboundless.com/accessible-transport'));
+  assert.ok(locs.includes('https://fijiboundless.com/book-transport'));
+  assert.ok(!locs.some(l => l.includes('/admin')), 'admin never in sitemap');
+  assert.match(xml, /fiji-accessible-transport<\/loc>\s*<lastmod>2026-12-10<\/lastmod>/);
+});
+
+test('outdated "only one wheelchair-lift vehicle" claim is gone from site content', () => {
+  const content = readFileSync('src/data/guides.js', 'utf8');
+  for (const phrase of [/only wheelchair-lift vehicle/i, /single vehicle rather than a fleet/i, /single unit rather than a fleet/i]) {
+    assert.doesNotMatch(content, phrase);
+  }
+  const transport = GUIDES.find(g => g.slug === 'fiji-accessible-transport');
+  assert.ok(transport.faqs.length >= 5, 'FAQ structured data kept');
+});
+
+test('other guides are byte-for-byte unchanged', () => {
+  const before = baseFile('src/data/guides.js');
+  const now = readFileSync('src/data/guides.js', 'utf8');
+  const strip = s => { const a = s.indexOf("slug: 'fiji-accessible-transport'"); const b = s.indexOf('searchLink', a); return s.slice(0, a) + s.slice(b); };
+  assert.equal(strip(now), strip(before));
+});
+
+test('admin, robots and existing security headers untouched', () => {
+  for (const f of ['functions/_middleware.js', 'functions/_shared.js', 'public/robots.txt', 'wrangler.toml', 'cron-worker/wrangler.toml']) {
+    assert.equal(readFileSync(f, 'utf8'), baseFile(f), `${f} unchanged`);
+  }
+});
+
+test('migrations are additive: no DROP, DELETE or ALTER of existing tables', () => {
+  for (const f of ['database/migrations/009-transport-bookings.sql', 'database/migrations/010-transport-research-correction.sql']) {
+    const sql = readFileSync(f, 'utf8').replace(/--.*$/gm, '');
+    assert.doesNotMatch(sql, /^\s*(DROP\s|DELETE\s+FROM|ALTER\s+TABLE|UPDATE\s+\w+\s+SET|REPLACE\s+INTO)/im, f);
+  }
+});
