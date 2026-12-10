@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import TransferChoice from '../components/TransferChoice'
 import { useSEO } from '../hooks/useSEO.js'
 import ProviderCards, { ProviderLeads } from '../components/ProviderCards.jsx'
 import BookingCTA from '../components/BookingCTA.jsx'
@@ -25,6 +26,7 @@ export default function AccessibleTransport() {
           </nav>
           <h1 style={s.h1}>{TRANSPORT_PAGE.h1}</h1>
           <p style={s.sub}>{TRANSPORT_PAGE.intro}</p>
+          <TransferChoice />
           <BookingCTA compact />
         </div>
       </section>

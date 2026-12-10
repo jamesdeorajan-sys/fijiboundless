@@ -19,11 +19,12 @@ database_id = "2071ab8c-f315-452e-92b3-547f1f1018e8"
 # ── Environment variables ─────────────────────────────────────────────────────
 [vars]
 ENVIRONMENT = "production"
-# Internal CEO booking-summary alerts (WhatsApp Business template). HELD until
-# release approval: also needs secrets WHATSAPP_TOKEN, WHATSAPP_PHONE_ID and
-# CEO_ALERT_WHATSAPP, and the Meta-approved template below.
-CEO_ALERTS_ENABLED = "false"
-CEO_ALERT_TEMPLATE = "boundless_booking_summary"
+# Internal CEO booking-summary alerts via the existing approved NAT/FijiDash
+# WhatsApp template (CEO 7588481269). Enabled for production, but nothing is
+# sent until the encrypted secrets WHATSAPP_TOKEN, WHATSAPP_PHONE_ID and
+# CEO_ALERT_WHATSAPP exist: until then every alert stays queued (held).
+CEO_ALERTS_ENABLED = "true"
+CEO_ALERT_TEMPLATE = "vakaviti_ops_health_alert"
 CEO_ALERT_LANG = "en"
 
 # Preview deployments get their own isolated D1 database so booking tests can
@@ -39,5 +40,5 @@ ENVIRONMENT = "preview"
 PREVIEW_DB_ISOLATED = "true"
 # Preview never sends alerts (enforced in code too); alerts are queued and held.
 CEO_ALERTS_ENABLED = "false"
-CEO_ALERT_TEMPLATE = "boundless_booking_summary"
+CEO_ALERT_TEMPLATE = "vakaviti_ops_health_alert"
 CEO_ALERT_LANG = "en"

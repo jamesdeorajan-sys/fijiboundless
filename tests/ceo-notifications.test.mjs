@@ -7,7 +7,7 @@ import * as bookingsApi from '../functions/api/bookings.js';
 import * as adminBookings from '../functions/api/admin/bookings.js';
 import * as retryApi from '../functions/api/admin/notifications/retry.js';
 import { createBooking, bookingHealth, fijiToday } from '../functions/_booking.js';
-import { deliverCeoSummaries, holdReason, summaryParams, param, MAX_ATTEMPTS } from '../functions/_notify.js';
+import { deliverCeoSummaries, holdReason, summaryParams, summaryText, param, MAX_ATTEMPTS } from '../functions/_notify.js';
 
 const PW = 'notify-test-pw';
 const CEO = '61400000099';            // synthetic recipient
@@ -113,12 +113,17 @@ test('N5: when activated, one official template message goes to the CEO with onl
   assert.equal(body.to, CEO, 'CEO recipient, never the guest-facing number');
   assert.notEqual(body.to, GUEST_OPS);
   assert.equal(body.type, 'template');
-  assert.equal(body.template.name, 'boundless_booking_summary');
+  // Existing approved NAT/FijiDash template, named parameters exactly as the dispatch Worker sends them.
+  assert.equal(body.template.name, 'vakaviti_ops_health_alert');
   assert.equal(body.template.language.code, 'en');
-  const params = body.template.components[0].parameters.map(p => p.text);
-  assert.equal(params.length, 8);
-  assert.equal(params[0], r.body.reference);
-  assert.deepEqual(params.slice(3), [day(10), '09:15', '2', 'New request', 'not set yet']);
+  const params = body.template.components[0].parameters;
+  assert.deepEqual(params.map(p => [p.type, p.parameter_name]), [['text', 'alert_summary'], ['text', 'timestamp']]);
+  const summary = params[0].text;
+  assert.ok(summary.includes(r.body.reference));
+  assert.ok(summary.includes(`Nadi International Airport -> Denarau hotel`));
+  assert.ok(summary.includes(`${day(10)} 09:15, 2 passenger(s). Status: New request. Fare: not set yet.`));
+  assert.ok(!/[\r\n\t]/.test(summary) && summary.length <= 1000);
+  assert.match(params[1].text, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$/);
   const sent = JSON.stringify(body);
   for (const secret of ['Private Name', 'private@example.org', '999 5', 'SECRET-NEEDS-TEXT', 'PRIVATE-NOTES', 'power', 'stay_in_chair']) {
     assert.ok(!sent.includes(secret), `summary must not contain ${secret}`);
@@ -235,6 +240,8 @@ test('N11: summary values are made safe for WhatsApp template parameters', () =>
   assert.equal(param('x'.repeat(100)).length, 60);
   const p = summaryParams({ reference: 'FB-261211-ABCDE', pickup: 'A', destination: 'B', travel_date: '2027-01-01', travel_time: '10:00', passengers: 3, status: 'quote_supplied', approved_fare_fjd: 120 });
   assert.deepEqual(p, ['FB-261211-ABCDE', 'A', 'B', '2027-01-01', '10:00', '3', 'Quote supplied', 'FJD 120.00']);
+  assert.equal(summaryText({ reference: 'FB-261211-ABCDE', pickup: 'A\u2028x', destination: 'B', travel_date: '2027-01-01', travel_time: '10:00', passengers: 3, status: 'quote_supplied', approved_fare_fjd: 120 }),
+    'FijiBoundless accessible transport request FB-261211-ABCDE: A x -> B, 2027-01-01 10:00, 3 passenger(s). Status: Quote supplied. Fare: FJD 120.00. Check the admin queue.');
 });
 
 test('N12: admin retry endpoint requires the password and delivers due alerts; failed ones only on request', async () => {

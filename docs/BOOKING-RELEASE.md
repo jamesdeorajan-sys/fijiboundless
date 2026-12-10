@@ -18,7 +18,8 @@ Development scope: **frozen** (CEO, 10 Dec 2026). Changes after `c3eb97b0` are c
 | `7a2c70f` | Final corrective release: the four remaining blockers + CEO copy clarification (7573536319) |
 | `554e0cb` | Staff confirmation correction: operator reassignment invalidates the previous operator's checks |
 | `3302bcf` | Guest booking rejection fix: spam trap could be autofilled (CEO browser test 7583682976) |
-| this commit | Routing delta (CEO 7587694301): dedicated Fiji guest number (config only) + held CEO booking alerts with atomic outbox |
+| `6c9bd35` | Routing delta (CEO 7587694301): dedicated Fiji guest number (config only) + held CEO booking alerts with atomic outbox |
+| this commit | Go-live (CEO 7588481269): alerts via the existing approved NAT/FijiDash template; FijiDash vs FijiBoundless distinction; runbook |
 
 Independent acceptance (Codex) must run on the **final SHA** recorded on Issue #1.
 
@@ -145,9 +146,9 @@ deploy. The booking save and its CEO alert are one atomic write, so until 011 ex
 nothing stored; the health check reports it).
 Gate 3 — set the Production encrypted secret `OPS_WHATSAPP_NUMBER` to the dedicated Fiji team number (digits only, country
 code first; the same value as Preview). Without it, customers still get a saved request and reference, but no WhatsApp button.
-Gate 3b — CEO booking alerts stay **HELD** (`CEO_ALERTS_ENABLED = "false"` in `wrangler.toml`) until the activation
-checklist in "CEO booking-summary alerts" below is complete and separately approved. While held, every saved request is
-queued, and alerts older than 48 hours expire rather than flooding the CEO at activation.
+Gate 3b — CEO booking alerts use the existing approved NAT/FijiDash template. They stay held (queued) until the three
+Production secrets listed in "CEO booking-summary alerts" below are added; the core launch does not wait for that.
+Alerts older than 48 hours expire rather than flooding the CEO at activation.
 Gate 4 — smoke test on production (no customer messages):
 1. `/api/admin/bookings/health` → 200, all checks OK.
 2. Submit one request with your own details; confirm the reference appears in `/admin`, status *New*.
@@ -276,57 +277,102 @@ removed → 1. Results: `npm test` 87/87; browser suite 244/244 (pre-existing si
 
 `npm test` 88/88; browser suite 264/264.
 
-## CEO booking-summary alerts (CEO 7587694301)
+## CEO booking-summary alerts (CEO 7587694301, recipient confirmed 7588481269)
 
 **What happens.** Every durably saved booking writes one `ceo_summary` row to `booking_notifications` in the **same
 atomic batch** as the booking and its audit row (unique `dedupe_key` per booking). A duplicate or same-session
 re-submit writes nothing; if the alert cannot be queued, the booking is not saved either. After the save response,
-delivery runs in the background (`waitUntil`). It does not depend on the guest opening WhatsApp. Opening the admin queue
-and `POST /api/admin/notifications/retry` also deliver anything due, because Pages has no scheduler.
+delivery runs in the background (`waitUntil`). It does not depend on the guest opening WhatsApp. Opening the admin
+queue and `POST /api/admin/notifications/retry` also deliver anything due.
 
-**Delivery** reuses the NAT/FijiDash dispatch Worker's official pattern, read-only: a WhatsApp Business Cloud API
-template message, `POST https://graph.facebook.com/v19.0/{WHATSAPP_PHONE_ID}/messages`, bearer `WHATSAPP_TOKEN`.
-- **Claim.** Each row is claimed with a conditional UPDATE and a 2-minute lease, so concurrent runs cannot double-send.
+**Delivery reuses the existing approved NAT/FijiDash route, read-only.** This is the exact call the dispatch Worker has
+used for the CEO's booking summaries since Issue #53 (Sept 2026):
+- template `vakaviti_ops_health_alert`, language `en`, already Meta-approved
+- two **named** parameters: `alert_summary` (one line of free text) and `timestamp`
+- `POST https://graph.facebook.com/v19.0/{WHATSAPP_PHONE_ID}/messages`
+- no new Meta template is needed.
+
+Reliability rules:
+- **Claim.** Each row is claimed with a conditional UPDATE and a 2-minute lease, so there are no duplicate sends.
 - **Retries.** 429, 5xx and timeouts retry at 2/4/8/16 minutes, up to 5 attempts.
-- **Permanent failures.** Other 4xx errors (token, template, parameters) fail and show in the admin health panel.
-- **Errors stored.** Only the HTTP status and the provider error code are kept; digit runs are redacted.
-- **Skips and expiry.** Bookings later cancelled as test/duplicate, or erased, are skipped. Alerts still unsent after
-  48 hours expire.
+- **Permanent failures.** Other 4xx errors fail and show in the admin health panel. Stored errors are redacted.
+- **Skips and expiry.** Test/duplicate cancellations and erased bookings are skipped; alerts unsent after 48 hours
+  expire.
 
-**Content.** These eight values only: reference, pickup, destination, date, time, passengers, status, approved fare
-("not set yet" before a quote). No name, phone, email, notes, wheelchair type or accessibility details.
+**Content (one line):**
+> FijiBoundless accessible transport request FB-…: {pickup} -> {destination}, {date} {time}, {n} passenger(s).
+> Status: {status}. Fare: {fare or "not set yet"}. Check the admin queue.
 
-**Template to submit in WhatsApp Manager** (same WABA as the NAT/FijiDash templates; category **Utility**; name
-`boundless_booking_summary`; language **English (`en`)**). Body:
-> FijiBoundless booking {{1}}: {{2}} to {{3}} on {{4}} at {{5}}, {{6}} passenger(s). Status: {{7}}. Fare: {{8}}. Please check the admin queue.
+No name, phone, email, notes, wheelchair type or accessibility details are included.
 
-Sample values for Meta review: `FB-261211-ABCDE`, `Nadi International Airport`, `Denarau Island`, `2027-01-20`,
-`10:30`, `2`, `New request`, `not set yet`. No existing approved template fits: `vakaviti_booking_broadcast` is a driver
-job offer with an app link, and reusing it would mislabel the message.
+**Recipient.** The CEO's Australian mobile ending •••145, confirmed in 7588481269. Verified read-only: it is identical
+to the recipient the live NAT/FijiDash stream already uses (`platform_settings.admin_alert_phone` in
+`nadi-marketplace-db`). The full number is never written to this public repository.
+**Sender.** The existing WABA phone number behind `WHATSAPP_PHONE_ID`; the CEO says it ends •••4099. Engineering cannot
+read that ID or token, so the sender is confirmed by the first live summary.
 
-**Held until all of these are done (exact blockers):**
-1. The CEO confirms which "previously approved CEO WhatsApp number" receives alerts. The record has two different
-   Australian numbers: the shared central operations number •••145 (approval 7568856223, now replaced for guests) and
-   the NAT/FijiDash admin-login number •••007. It was not guessed.
-2. `boundless_booking_summary` is submitted by the CEO and approved by Meta. Then its language code is verified by a
-   single live test, as the dispatch Worker's comments require for every template.
-3. The CEO enters the existing WABA sender credentials himself as Production encrypted secrets `WHATSAPP_TOKEN` and
-   `WHATSAPP_PHONE_ID`, plus `CEO_ALERT_WHATSAPP`. Engineering never handles tokens.
-4. Release approval to set `CEO_ALERTS_ENABLED = "true"` for Production in `wrangler.toml` (a reviewed commit).
-   **Preview never sends** (enforced in code), so the first live message is the post-release smoke test to the CEO.
+**Configuration.**
+- Production: `CEO_ALERTS_ENABLED = "true"` in `wrangler.toml`. Delivery still **holds** until three encrypted
+  Production secrets exist, so nothing sends before they are added.
+- Preview: `"false"`, and Preview never sends (enforced in code).
+
+**Activation: one step after go-live.** In Pages → fijiboundless → Settings → Variables and secrets, select
+**Production** and add three encrypted secrets:
+- `WHATSAPP_TOKEN`: the same permanent token NAT/FijiDash use. The CEO enters it; engineering never handles tokens.
+- `WHATSAPP_PHONE_ID`: the same phone-number ID NAT/FijiDash use. The CEO enters it.
+- `CEO_ALERT_WHATSAPP`: the confirmed recipient, digits only. It can be entered by engineering from the private
+  verified value.
+
+Then use Deployments → production → *Retry deployment*. The next genuine booking (or opening `/admin`) sends the queued
+summaries from the last 48 hours. The admin health line `ceo_booking_alerts` shows "Active" with sent/failed counts.
+The core booking launch does **not** wait for this.
 
 **Evidence.** `tests/ceo-notifications.test.mjs` N1–N13 cover:
+- the exact named-parameter Graph request, and no private fields in it
+- one-line summary of at most 1,000 characters, and parameter safety
 - atomic queueing; no alert for duplicates; no booking without an alert
-- held by default and on Preview
-- the exact Graph request and its privacy
+- held when not configured, and on Preview
 - no duplicates under concurrency
 - independence from the guest's WhatsApp
 - retry/backoff, permanent failure, attempt cap, lease reclaim
-- skip and expiry; parameter safety
+- skip and expiry
 - the admin retry auth; guest link to the guest number only
 
-Mutation checks: alert not queued → 11 tests fail; unconditional claim → 1; Preview can send → 1; customer name leaked
-→ 2; no backoff → 1; live lease ignored → 2.
+## FijiDash referrals (preserved)
+
+- **Banner and block.** The FijiDash top bar ("Arriving at Nadi? Book your private transfer with Fiji Dash") and the
+  "See transfer fares" block are added at the edge by the `vakaviti-edge` Worker (v10, route on fijiboundless.com),
+  not by this site's build. They therefore stay on every page after this deploy. Verified: production `bb64eb7f` and
+  the candidate are identical here, because neither build contains the banner and the edge adds it to both.
+- **Pre-rendered pages.** They have no `<footer>` in their static HTML, so the edge block still lands at the end of the
+  page, outside the app, where it survives app start-up. The site CSP (`script-src 'self'`, inline styles allowed)
+  still allows the bar's same-origin script.
+- **Distinction.** `/accessible-transport` and `/book-transport` now say which service is which: wheelchair-accessible
+  vehicles and boarding help are requested here, and a standard private transfer is booked with Fiji Dash
+  (`book.fijidash.com`, tracked `utm_source=fijiboundless.com`). This is checked in the browser suite at all widths.
+- **Unchanged.** Indexed URLs, the pre-rendered SEO pages, `robots.txt` and the sitemap. Nothing in FijiDash or
+  `vakaviti-edge` was changed.
+
+## Go-live runbook (after independent acceptance of the final SHA and the CEO release go-ahead)
+
+1. **Backup.** `npx wrangler d1 time-travel info fijiboundless --json` → record the bookmark privately. Re-run
+   `docs/release/baseline.sql`; the 2026-12-10 14:07 UTC baseline is facilities 114 (113 active), features 114,
+   verifications 122 (max id 122), live_alerts 6, suggestions 5, searches_log 817, booking tables 0.
+2. **Migrations 009 → 010 → 011 on production, before the deploy** (commands under Gate 2). Check that the four new
+   tables exist and the 2 new verification rows are present.
+3. **Guest number.** Production encrypted secret `OPS_WHATSAPP_NUMBER` = the Fiji team number (same value as Preview).
+4. **Deploy.** Merge the accepted SHA to `main` (Pages builds production from `main`). Rollback target is
+   `bb64eb7f-7f00-4aa3-8e43-ef50fa2eb84a`.
+5. **Controlled synthetic test on fijiboundless.com.**
+   - Submit one request named "SYNTHETIC TEST – do not contact", with a fake 679-000 number and a `.invalid` email.
+   - Confirm it in `/admin` with status New, a queued (held) CEO alert, and a WhatsApp button pointing to the Fiji team
+     number (not opened).
+   - Cancel it with reason **Test**, which excludes it from totals.
+   - Check that health returns 200, the FijiDash bar and block show, and `/`, `/search`,
+     `/guides/fiji-accessible-transport` and `/facility/110` load.
+6. **Search.** Resubmit `https://fijiboundless.com/sitemap.xml` in Google Search Console and Bing Webmaster Tools, and
+   request indexing of `/accessible-transport` and `/book-transport`.
+7. **CEO alerts.** Activate with the one step above; the core launch does not wait for it.
 
 ## SEO and AI search: submit only after the approved production release
 

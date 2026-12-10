@@ -62,6 +62,17 @@ for (const { label, opts } of viewports) {
   ok(`${label}: homepage has no horizontal scroll`, overflowHome <= 0, `overflow ${overflowHome}px`);
 
   await page.goto(BASE + '/accessible-transport', { waitUntil: 'networkidle' });
+  const choice = async () => page.evaluate(() => {
+    const p = document.querySelector('[data-testid="transfer-choice"]');
+    const a = p && p.querySelector('a');
+    return { shown: !!p && p.getClientRects().length > 0, text: p ? p.textContent : '', href: a ? a.href : '' };
+  });
+  for (const [path, c] of [['/accessible-transport', await choice()], ['/book-transport', (await page.goto(BASE + '/book-transport', { waitUntil: 'networkidle' }), await choice())]]) {
+    ok(`${label}: ${path} distinguishes accessible transport (here) from standard transfers (Fiji Dash)`,
+      c.shown && /wheelchair-accessible/.test(c.text) && /standard private transfer with Fiji Dash/.test(c.text)
+      && c.href.startsWith('https://book.fijidash.com/') && /utm_source=fijiboundless\.com/.test(c.href), c.href);
+  }
+  await page.goto(BASE + '/accessible-transport', { waitUntil: 'networkidle' });
   ok(`${label}: transport page lists 4 operators incl. Care Mobility + Ability Fiji`, (await page.locator('article').count()) === 4 && await page.getByRole('heading', { name: 'Care Mobility' }).isVisible() && await page.getByRole('heading', { name: 'Ability Fiji' }).isVisible());
   ok(`${label}: unconfirmed leads listed separately`, (await page.getByText('Not confirmed accessible').count()) >= 3);
   await page.getByRole('button', { name: 'Suva & Central' }).click();

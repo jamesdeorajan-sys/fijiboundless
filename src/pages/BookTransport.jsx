@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import TransferChoice from '../components/TransferChoice'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useSEO } from '../hooks/useSEO.js'
 import { PUBLIC_PROVIDERS, providerName } from '../data/providers.js'
@@ -179,6 +180,7 @@ export default function BookTransport() {
             One short form. Our Fiji team matches you with a suitable wheelchair-accessible vehicle, confirms the price
             with you, and books it. No online payment.
           </p>
+          <TransferChoice />
         </div>
       </section>
 

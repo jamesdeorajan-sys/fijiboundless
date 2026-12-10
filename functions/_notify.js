@@ -3,16 +3,19 @@
 // - Queued in the same atomic batch that saves a booking (createBooking), so
 //   every durable save has exactly one alert and duplicates have none.
 // - Delivered here, independently of the guest's optional WhatsApp handover.
-// - Sent only through the official WhatsApp Business Cloud API as an approved
-//   template message, the same call shape the NAT/FijiDash dispatch Worker uses
-//   (sendWhatsAppTemplate, Graph v19.0). Nothing in NAT/FijiDash is changed.
-// - HELD unless explicitly activated: CEO_ALERTS_ENABLED="true" plus the
-//   sender secrets, recipient and approved template. Preview never sends.
+// - Sent through the official WhatsApp Business Cloud API using the SAME
+//   already-approved template and call shape the NAT/FijiDash dispatch Worker
+//   uses for the CEO's booking summaries (Issue #53 there):
+//   vakaviti_ops_health_alert, language 'en', two NAMED body parameters
+//   alert_summary (free text, one line, <= 1000 chars) and timestamp. No new
+//   Meta template is needed. Nothing in NAT/FijiDash is changed.
+// - Sends only when CEO_ALERTS_ENABLED="true" AND the sender secrets and
+//   recipient are present; otherwise alerts stay queued (held). Preview never sends.
 // - The message carries no customer contact or disability details.
 
 export const CEO_SUMMARY = 'ceo_summary';
 export const GRAPH_VERSION = 'v19.0';
-export const DEFAULT_TEMPLATE = 'boundless_booking_summary';
+export const DEFAULT_TEMPLATE = 'vakaviti_ops_health_alert';
 export const DEFAULT_LANG = 'en';
 export const MAX_ATTEMPTS = 5;
 export const EXPIRE_HOURS = 48;
@@ -40,10 +43,11 @@ export function holdReason(env) {
   return null;
 }
 
-// WhatsApp template parameters may not contain newlines, tabs or long runs of
-// spaces; keep each short so the message stays a summary.
+// WhatsApp template parameters may not contain newlines, tabs, other line
+// terminators or long runs of spaces (Meta error 132018); same character class
+// as the dispatch Worker's sanitiseWhatsAppParamText. Keep each field short.
 export function param(v, max = 60) {
-  const s = String(v ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+  const s = String(v ?? '').replace(/[\r\n\t\v\f\u0085\u2028\u2029]+/g, ' ').replace(/ {2,}/g, ' ').trim();
   if (!s) return '-';
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
@@ -53,10 +57,8 @@ const STATUS_LABEL = {
   quote_supplied: 'Quote supplied', confirmed: 'Confirmed', completed: 'Completed', paid: 'Paid', cancelled: 'Cancelled',
 };
 
-// Template body (to submit in WhatsApp Manager, category UTILITY, language en):
-//   FijiBoundless booking {{1}}: {{2}} to {{3}} on {{4}} at {{5}}, {{6}} passenger(s).
-//   Status: {{7}}. Fare: {{8}}. Please check the admin queue.
-// Only these eight values are sent. No name, phone, email, notes or accessibility details.
+// The eight approved summary values, in order. No name, phone, email, notes
+// or accessibility details.
 export function summaryParams(b) {
   const fare = b.approved_fare_fjd != null ? `FJD ${Number(b.approved_fare_fjd).toFixed(2)}` : 'not set yet';
   return [
@@ -71,13 +73,25 @@ export function summaryParams(b) {
   ];
 }
 
+// One line for the approved template's free-text alert_summary parameter.
+export function summaryText(b) {
+  const [ref, from, to, date, time, pax, status, fare] = summaryParams(b);
+  return param(`FijiBoundless accessible transport request ${ref}: ${from} -> ${to}, ${date} ${time}, `
+    + `${pax} passenger(s). Status: ${status}. Fare: ${fare}. Check the admin queue.`, 1000);
+}
+
+// Same timestamp format the dispatch Worker passes (SQLite datetime, UTC).
+export function sqliteNowUtc(ms = Date.now()) {
+  return `${new Date(ms).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+}
+
 // Error text kept for staff: status and provider error code only, with any
 // long digit run (phone numbers, ids) removed.
 function safeError(prefix, detail) {
   return `${prefix}${detail ? `: ${String(detail).replace(/\d{7,}/g, '[redacted]').slice(0, 160)}` : ''}`;
 }
 
-async function sendTemplate(env, params, fetchImpl) {
+async function sendTemplate(env, summary, fetchImpl) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
   try {
@@ -92,7 +106,13 @@ async function sendTemplate(env, params, fetchImpl) {
         template: {
           name: env.CEO_ALERT_TEMPLATE || DEFAULT_TEMPLATE,
           language: { code: env.CEO_ALERT_LANG || DEFAULT_LANG },
-          components: [{ type: 'body', parameters: params.map(text => ({ type: 'text', text })) }],
+          components: [{
+            type: 'body',
+            parameters: [
+              { type: 'text', parameter_name: 'alert_summary', text: summary },
+              { type: 'text', parameter_name: 'timestamp', text: sqliteNowUtc() },
+            ],
+          }],
         },
       }),
     });
@@ -170,7 +190,7 @@ export async function deliverCeoSummaries(env, { limit = 5, fetchImpl = fetch } 
       continue;
     }
 
-    const r = await sendTemplate(env, summaryParams(b), fetchImpl);
+    const r = await sendTemplate(env, summaryText(b), fetchImpl);
     if (r.ok) {
       await finish('sent', { messageId: r.id });
       out.sent++;
