@@ -17,7 +17,7 @@ const PW = 'blocker-test-pw';
 const admin = { 'X-Admin-Password': PW };
 let ip = 0;
 const env = (extra = {}) => ({
-  DB: makeD1('database/migrations/007-rate-limiting.sql', 'database/migrations/009-transport-bookings.sql'),
+  DB: makeD1('database/migrations/007-rate-limiting.sql', 'database/migrations/009-transport-bookings.sql', 'database/migrations/011-booking-notifications.sql'),
   ADMIN_PASSWORD: PW, ENVIRONMENT: 'production', OPS_WHATSAPP_NUMBER: '6790000000', ...extra,
 });
 const day = n => { const d = new Date(`${fijiToday()}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };

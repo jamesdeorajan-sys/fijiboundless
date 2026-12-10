@@ -11,7 +11,7 @@ import * as evidenceApi from '../functions/api/admin/provider-evidence.js';
 import { fijiToday, generateReference, normaliseWhatsApp } from '../functions/_booking.js';
 import { PROVIDERS, PUBLIC_PROVIDERS, PROVIDER_LEADS, isBookableProviderId } from '../src/data/providers.js';
 
-const MIGRATIONS = ['database/migrations/007-rate-limiting.sql', 'database/migrations/009-transport-bookings.sql'];
+const MIGRATIONS = ['database/migrations/007-rate-limiting.sql', 'database/migrations/009-transport-bookings.sql', 'database/migrations/011-booking-notifications.sql'];
 const PW = 'test-admin-password';
 let ipCounter = 0;
 

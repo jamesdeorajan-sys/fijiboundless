@@ -12,6 +12,7 @@
 // or confirmation — those are entered by the human operations team.
 
 import { isBookableProviderId, PROVIDERS, PROVIDERS_LAST_REVIEWED } from '../src/data/providers.js';
+import { QUEUE_CEO_SUMMARY_SQL, notificationHealth } from './_notify.js';
 
 export const STATUSES = [
   'new', 'acknowledged', 'provider_contacted', 'quote_supplied',
@@ -366,6 +367,9 @@ export async function createBooking(env, request, body, { nowMs = Date.now(), ra
            SELECT id, NULL, 'new', 'customer', ? FROM transport_bookings
             WHERE idempotency_key = ? AND changes() = 1`
         ).bind(JSON.stringify({ source_path: input.source_path, preferred_provider: input.preferred_provider }), input.idempotency_key),
+        // Internal CEO summary alert, queued atomically with the save (applies
+        // only when the audit row above did, i.e. a new booking was saved).
+        env.DB.prepare(QUEUE_CEO_SUMMARY_SQL).bind(input.idempotency_key),
       ]);
     } catch (e) {
       // Reference collision (astronomically rare): try a new reference.
@@ -728,6 +732,7 @@ export async function bookingHealth(env, nowMs = Date.now()) {
     ok: Boolean(opsWhatsAppNumber(env)),
     detail: opsWhatsAppNumber(env) ? 'Operations WhatsApp number configured' : 'OPS_WHATSAPP_NUMBER not set — customers get the reference but no WhatsApp button',
   });
+  checks.push(await notificationHealth(env));
   checks.push({
     check: 'preview_isolation',
     ok: env.ENVIRONMENT !== 'preview' || env.PREVIEW_DB_ISOLATED === 'true',

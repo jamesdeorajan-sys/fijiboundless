@@ -17,7 +17,8 @@ Development scope: **frozen** (CEO, 10 Dec 2026). Changes after `c3eb97b0` are c
 | `f3ce186` | Visual polish (independently accepted visual candidate) |
 | `7a2c70f` | Final corrective release: the four remaining blockers + CEO copy clarification (7573536319) |
 | `554e0cb` | Staff confirmation correction: operator reassignment invalidates the previous operator's checks |
-| this commit | Guest booking rejection fix: spam trap could be autofilled (CEO browser test 7583682976) |
+| `3302bcf` | Guest booking rejection fix: spam trap could be autofilled (CEO browser test 7583682976) |
+| this commit | Routing delta (CEO 7587694301): dedicated Fiji guest number (config only) + held CEO booking alerts with atomic outbox |
 
 Independent acceptance (Codex) must run on the **final SHA** recorded on Issue #1.
 
@@ -40,7 +41,16 @@ Independent acceptance (Codex) must run on the **final SHA** recorded on Issue #
 - Confirm in Pages → Deployments that `bb64eb7f` is still marked Production before release (a direct upload would not
   show on GitHub).
 
-## Operations WhatsApp (CEO-approved reuse, verified privately)
+## Guest-facing WhatsApp — dedicated Fiji team (CEO 7587694301, supersedes the shared number below)
+
+- The guest handover now goes to the **dedicated 24/7 Fiji human operations number +679 7•• ••11**. It was verified
+  privately and exactly against FIT's authorised contact configuration (`config/contact.json` → `guest_support` and
+  `official`, status OFFICIAL, CEO-confirmed official guest contact 2026-12-03). Read only; nothing in FIT changed.
+- **Preview: configured 11 Dec 2026.** `OPS_WHATSAPP_NUMBER` (encrypted secret, Preview environment) was replaced with it.
+- **Production: at release (Gate 3).** Set the same encrypted secret value for Production. The code is unchanged: the
+  number only ever comes from this secret, and no number is in the repository.
+
+## Superseded for FijiBoundless guests: shared operations WhatsApp (CEO-approved reuse, historical)
 
 - Verified read-only against the live NAT/FijiDash dispatch configuration (`CONCIERGE_WHATSAPP_NUMBER` in
   `nadi-dispatch-api`, the same number on nadiairporttransfers.com's WhatsApp buttons): **+61 4•• ••• •145**. Nothing
@@ -60,7 +70,7 @@ Independent acceptance (Codex) must run on the **final SHA** recorded on Issue #
 | 3. WhatsApp handover after save | confirmation screen; `POST /api/bookings/handover` |
 | 4. Admin queue, totals, conversion, revenue, unmet demand | `/admin` — `src/pages/admin/BookingAdmin.jsx`, `/api/admin/bookings*` |
 | 5. Guide correction, CTAs, field evidence intake, health | `src/data/guides.js`, `BookingCTA`, `/api/admin/provider-evidence`, `/api/admin/bookings/health` |
-| Database | `database/migrations/009-transport-bookings.sql` (3 new tables), `010-transport-research-correction.sql` (2 new verification rows) |
+| Database | `database/migrations/009-transport-bookings.sql` (3 new tables), `010-transport-research-correction.sql` (2 new verification rows), `011-booking-notifications.sql` (CEO alert outbox) |
 
 Not built, per the brief: provider dashboards, payments, dispatch, fleet tracking, chatbots, new domains or paid infrastructure.
 Not built: automated provider *discovery* (needs an outbound crawler and AI spend — separate decision).
@@ -124,15 +134,20 @@ booking tables 0. Counts may grow before release (for example from search loggin
 
 Gate 0 — independent acceptance by Codex passes on the exact final SHA.
 Gate 1 — merge to `main` / deploy that SHA (Pages builds from Git).
-Gate 2 — backup (above), then migrations:
+Gate 2 — backup (above), then migrations, **before Gate 1's deploy goes live**:
 ```
 npx wrangler d1 execute fijiboundless --remote --file=database/migrations/009-transport-bookings.sql
 npx wrangler d1 execute fijiboundless --remote --file=database/migrations/010-transport-research-correction.sql
+npx wrangler d1 execute fijiboundless --remote --file=database/migrations/011-booking-notifications.sql
 ```
-Both are additive and safe to re-run. Run them **before** or immediately after the deploy: until 009 runs, the new booking
-form returns a "try again" error and stores nothing (health check reports it).
-Gate 3 — set `OPS_WHATSAPP_NUMBER` (authorised central number, digits with country code; CEO supplies) in Pages → Settings →
-Variables (Production). Without it, customers get a saved request and reference but no WhatsApp button.
+All three are additive and safe to re-run, and the current live site ignores the new tables. Run them **before** the
+deploy. The booking save and its CEO alert are one atomic write, so until 011 exists a save fails safely ("try again",
+nothing stored; the health check reports it).
+Gate 3 — set the Production encrypted secret `OPS_WHATSAPP_NUMBER` to the dedicated Fiji team number (digits only, country
+code first; the same value as Preview). Without it, customers still get a saved request and reference, but no WhatsApp button.
+Gate 3b — CEO booking alerts stay **HELD** (`CEO_ALERTS_ENABLED = "false"` in `wrangler.toml`) until the activation
+checklist in "CEO booking-summary alerts" below is complete and separately approved. While held, every saved request is
+queued, and alerts older than 48 hours expire rather than flooding the CEO at activation.
 Gate 4 — smoke test on production (no customer messages):
 1. `/api/admin/bookings/health` → 200, all checks OK.
 2. Submit one request with your own details; confirm the reference appears in `/admin`, status *New*.
@@ -147,6 +162,9 @@ Gate 4 — smoke test on production (no customer messages):
 - **Data, targeted (preferred)**: keep the new tables (they hold any real customer requests). To undo only the guide-note
   correction: `DELETE FROM verifications WHERE verifier_name = 'FijiBoundless research update 2026-12-10';` (2 rows; originals
   were never changed).
+- **CEO alerts**: set `CEO_ALERTS_ENABLED = "false"` (or remove the Production secret `CEO_ALERT_WHATSAPP`) and redeploy.
+  Queued alerts stay in `booking_notifications` and nothing is lost. To remove the feature entirely: roll back the code
+  first, then `DROP TABLE booking_notifications;`.
 - **Data, full**: `npx wrangler d1 time-travel restore fijiboundless --bookmark=<bookmark from backup step 1>`.
   This overwrites the whole database and **loses any booking requests received after the bookmark**. Export
   `transport_bookings` first (`npx wrangler d1 export fijiboundless --remote --table=transport_bookings --output=...`).
@@ -155,11 +173,12 @@ Gate 4 — smoke test on production (no customer messages):
 ## Re-run the tests
 
 ```
-npm ci && npm test                                   # 88 unit/regression/SEO/blocker/reassignment tests, no network
+npm ci && npm test                                   # 101 unit/regression/SEO/blocker/reassignment/notification tests, no network
 npm run build
 for f in database/schema.sql database/seed.sql database/locations.sql database/northern-expansion.sql database/migrations/0*.sql; do
   npx wrangler d1 execute fijiboundless --local --file="$f"; done
 printf 'ADMIN_PASSWORD=local-e2e-admin\nOPS_WHATSAPP_NUMBER=6790000000\n' > .dev.vars
+npx wrangler d1 execute fijiboundless --local --file database/migrations/011-booking-notifications.sql
 npx wrangler pages dev dist --port 8788              # without --d1, so it uses the migrated local DB
 npm i --no-save playwright-core axe-core && node tests/e2e/booking-e2e.mjs   # 264 checks at 320/390/768/1366 px
 ```
@@ -256,6 +275,58 @@ removed → 1. Results: `npm test` 87/87; browser suite 244/244 (pre-existing si
 - pressing Send again succeeds.
 
 `npm test` 88/88; browser suite 264/264.
+
+## CEO booking-summary alerts (CEO 7587694301)
+
+**What happens.** Every durably saved booking writes one `ceo_summary` row to `booking_notifications` in the **same
+atomic batch** as the booking and its audit row (unique `dedupe_key` per booking). A duplicate or same-session
+re-submit writes nothing; if the alert cannot be queued, the booking is not saved either. After the save response,
+delivery runs in the background (`waitUntil`). It does not depend on the guest opening WhatsApp. Opening the admin queue
+and `POST /api/admin/notifications/retry` also deliver anything due, because Pages has no scheduler.
+
+**Delivery** reuses the NAT/FijiDash dispatch Worker's official pattern, read-only: a WhatsApp Business Cloud API
+template message, `POST https://graph.facebook.com/v19.0/{WHATSAPP_PHONE_ID}/messages`, bearer `WHATSAPP_TOKEN`.
+- **Claim.** Each row is claimed with a conditional UPDATE and a 2-minute lease, so concurrent runs cannot double-send.
+- **Retries.** 429, 5xx and timeouts retry at 2/4/8/16 minutes, up to 5 attempts.
+- **Permanent failures.** Other 4xx errors (token, template, parameters) fail and show in the admin health panel.
+- **Errors stored.** Only the HTTP status and the provider error code are kept; digit runs are redacted.
+- **Skips and expiry.** Bookings later cancelled as test/duplicate, or erased, are skipped. Alerts still unsent after
+  48 hours expire.
+
+**Content.** These eight values only: reference, pickup, destination, date, time, passengers, status, approved fare
+("not set yet" before a quote). No name, phone, email, notes, wheelchair type or accessibility details.
+
+**Template to submit in WhatsApp Manager** (same WABA as the NAT/FijiDash templates; category **Utility**; name
+`boundless_booking_summary`; language **English (`en`)**). Body:
+> FijiBoundless booking {{1}}: {{2}} to {{3}} on {{4}} at {{5}}, {{6}} passenger(s). Status: {{7}}. Fare: {{8}}. Please check the admin queue.
+
+Sample values for Meta review: `FB-261211-ABCDE`, `Nadi International Airport`, `Denarau Island`, `2027-01-20`,
+`10:30`, `2`, `New request`, `not set yet`. No existing approved template fits: `vakaviti_booking_broadcast` is a driver
+job offer with an app link, and reusing it would mislabel the message.
+
+**Held until all of these are done (exact blockers):**
+1. The CEO confirms which "previously approved CEO WhatsApp number" receives alerts. The record has two different
+   Australian numbers: the shared central operations number •••145 (approval 7568856223, now replaced for guests) and
+   the NAT/FijiDash admin-login number •••007. It was not guessed.
+2. `boundless_booking_summary` is submitted by the CEO and approved by Meta. Then its language code is verified by a
+   single live test, as the dispatch Worker's comments require for every template.
+3. The CEO enters the existing WABA sender credentials himself as Production encrypted secrets `WHATSAPP_TOKEN` and
+   `WHATSAPP_PHONE_ID`, plus `CEO_ALERT_WHATSAPP`. Engineering never handles tokens.
+4. Release approval to set `CEO_ALERTS_ENABLED = "true"` for Production in `wrangler.toml` (a reviewed commit).
+   **Preview never sends** (enforced in code), so the first live message is the post-release smoke test to the CEO.
+
+**Evidence.** `tests/ceo-notifications.test.mjs` N1–N13 cover:
+- atomic queueing; no alert for duplicates; no booking without an alert
+- held by default and on Preview
+- the exact Graph request and its privacy
+- no duplicates under concurrency
+- independence from the guest's WhatsApp
+- retry/backoff, permanent failure, attempt cap, lease reclaim
+- skip and expiry; parameter safety
+- the admin retry auth; guest link to the guest number only
+
+Mutation checks: alert not queued → 11 tests fail; unconditional claim → 1; Preview can send → 1; customer name leaked
+→ 2; no backoff → 1; live lease ignored → 2.
 
 ## SEO and AI search: submit only after the approved production release
 

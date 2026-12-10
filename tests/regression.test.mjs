@@ -63,7 +63,7 @@ test('shared helpers and cron worker untouched (middleware/robots: see seo.test.
 });
 
 test('migrations are additive: no DROP, DELETE or ALTER of existing tables', () => {
-  for (const f of ['database/migrations/009-transport-bookings.sql', 'database/migrations/010-transport-research-correction.sql']) {
+  for (const f of ['database/migrations/009-transport-bookings.sql', 'database/migrations/011-booking-notifications.sql', 'database/migrations/010-transport-research-correction.sql']) {
     const sql = readFileSync(f, 'utf8').replace(/--.*$/gm, '');
     assert.doesNotMatch(sql, /^\s*(DROP\s|DELETE\s+FROM|ALTER\s+TABLE|UPDATE\s+\w+\s+SET|REPLACE\s+INTO)/im, f);
   }

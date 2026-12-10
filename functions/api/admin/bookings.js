@@ -3,10 +3,13 @@
 // POST /api/admin/bookings                             update status / provider / fare / revenue / notes
 import { requireAdmin } from '../../_shared.js';
 import { listBookings, updateBooking, bookingEvents, errorResponse, privateJson } from '../../_booking.js';
+import { deliverCeoSummaries } from '../../_notify.js';
 
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ request, env, waitUntil }) {
   const unauthorized = requireAdmin(request, env);
   if (unauthorized) return privateJson({ error: 'Unauthorized' }, 401);
+  // Opening the queue also retries any due CEO alerts (Pages has no cron).
+  if (typeof waitUntil === 'function') waitUntil(deliverCeoSummaries(env).catch(() => {}));
   const url = new URL(request.url);
   try {
     const reference = url.searchParams.get('reference');
