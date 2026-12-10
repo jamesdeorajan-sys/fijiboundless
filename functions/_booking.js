@@ -167,8 +167,10 @@ function randomToken() {
 export function validateBookingInput(body, nowMs = Date.now()) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BookingError('Invalid request');
 
-  // Honeypot: real people never see or fill this field.
-  if (body.company) throw new BookingError('Request rejected', 400, 'company');
+  // Honeypot: a hidden field real people never see. `company` is the older
+  // field name, still rejected for scripts that post it directly.
+  if (body.hp_field) throw new BookingError('Request not sent — please press Send again', 400, 'hp_field');
+  if (body.company) throw new BookingError('Request not sent — please press Send again', 400, 'company');
 
   if (body.consent !== true) {
     throw new BookingError('Please agree that we can use your details to arrange this transport', 400, 'consent');

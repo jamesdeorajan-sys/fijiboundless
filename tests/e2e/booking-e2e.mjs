@@ -118,6 +118,33 @@ for (const { label, opts } of viewports) {
   await page.getByRole('checkbox').check();
   await page.screenshot({ path: `${SHOTS}/${label}-form-filled.png`, fullPage: true });
 
+  // Spam trap must be invisible to autofill: not rendered, not focusable, no autofill-recognised names.
+  const trap = await page.evaluate(() => {
+    const i = document.querySelector('#bk-hpx');
+    const label = document.querySelector('label[for="bk-hpx"]')?.textContent || '';
+    return {
+      rendered: i ? i.getClientRects().length > 0 : null,
+      names: `${i?.id} ${i?.name} ${i?.getAttribute('autocomplete')} ${label}`.toLowerCase(),
+      legacy: Boolean(document.querySelector('#bk-company')),
+    };
+  });
+  ok(`${label}: spam trap is not rendered (autofill skips it)`, trap.rendered === false, JSON.stringify(trap));
+  ok(`${label}: spam trap has no autofill-recognised name`,
+    !/company|organi[sz]ation|name|email|phone|tel|address|street|city|postal|country/.test(trap.names) && !trap.legacy, trap.names);
+  // Simulate an extension/autofill writing into the hidden field the way the CEO's browser did.
+  await page.evaluate(() => {
+    const i = document.querySelector('#bk-hpx');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Acme Pty Ltd');
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.getByRole('button', { name: 'Send request' }).click();
+  await page.getByText(/changed a hidden field/).waitFor();
+  ok(`${label}: autofilled trap gives clear recovery steps, form kept`,
+    (await page.getByText(/please press Send again/).isVisible()) && (await page.getByLabel('Full name *').inputValue()) === 'E2E Test Traveller');
+  ok(`${label}: recovery clears the hidden field`, (await page.locator('#bk-hpx').inputValue()) === '');
+  ok(`${label}: nothing saved for the rejected attempt`,
+    (await adminGet(`/api/admin/bookings?q=${encodeURIComponent(`e2e+${tag}`)}`)).bookings.length === 0);
+
   // Double-click the submit button: must still produce exactly one booking
   const btn = page.getByRole('button', { name: 'Send request' });
   await btn.dblclick();
@@ -259,7 +286,7 @@ for (const { label, opts } of viewports) {
   ok(`${label}: no CSP violations from this release (Google Fonts preconnect is pre-existing)`, csp.length === fontCsp.length, csp.filter(e => !fontCsp.includes(e)).slice(0, 2).join(' | '));
   const jsErrors = consoleErrors.filter(e => !/Content Security Policy|Refused to|Failed to load resource/i.test(e));
   ok(`${label}: no JavaScript errors`, jsErrors.length === 0, jsErrors.slice(0, 3).join(' | '));
-  const unexpected = badResponses.filter(r => r !== '400 POST /api/admin/bookings' && r !== '409 POST /api/admin/bookings');
+  const unexpected = badResponses.filter(r => r !== '400 POST /api/admin/bookings' && r !== '409 POST /api/admin/bookings' && r !== '400 POST /api/bookings');
   ok(`${label}: no unexpected failed requests (only deliberate guardrail 400/409)`, unexpected.length === 0, [...new Set(badResponses)].join(', '));
   await ctx.close();
 }

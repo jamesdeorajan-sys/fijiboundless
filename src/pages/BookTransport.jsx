@@ -56,7 +56,7 @@ export default function BookTransport() {
     pickup: '', destination: '', travel_date: '', travel_time: '', trip_type: 'one_way',
     return_date: '', return_time: '', passengers: '2', wheelchair_type: '', boarding_assistance: '',
     accessibility_needs: '', preferred_provider: initialProvider, customer_name: '', whatsapp: '',
-    email: '', notes: '', consent: false, company: '',
+    email: '', notes: '', consent: false, hp_field: '',
   })
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)
@@ -88,6 +88,13 @@ export default function BookTransport() {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
+        if (data.field === 'hp_field' || data.field === 'company') {
+          // The hidden spam trap was filled — almost always a browser extension
+          // or autofill. Clear it and let the guest send again; nothing was saved.
+          setForm(f => ({ ...f, hp_field: '' }))
+          setError({ message: 'Your request was not sent because a browser extension or autofill changed a hidden field. We have cleared it — please press Send again. Your details are still in the form.' })
+          return
+        }
         setError({ message: data.error || 'We could not save your request. Please try again.', field: data.field })
         return
       }
@@ -304,10 +311,13 @@ export default function BookTransport() {
                 value={form.notes} onChange={e => set('notes', e.target.value)} aria-describedby="bk-notes-hint" />
             </Field>
 
-            {/* Spam trap: hidden from people and assistive technology. */}
-            <div style={s.trap} aria-hidden="true">
-              <label htmlFor="bk-company">Company</label>
-              <input id="bk-company" tabIndex={-1} autoComplete="off" value={form.company} onChange={e => set('company', e.target.value)} />
+            {/* Spam trap for bots. Truly hidden (display:none), so browsers and
+                password managers never autofill it, and named so autofill
+                heuristics (name, company, address…) do not recognise it. */}
+            <div hidden style={s.trap} aria-hidden="true">
+              <label htmlFor="bk-hpx">Leave this empty</label>
+              <input id="bk-hpx" name="fb_hpx" type="text" tabIndex={-1} autoComplete="off" data-lpignore="true" data-1p-ignore="true"
+                data-form-type="other" value={form.hp_field} onChange={e => set('hp_field', e.target.value)} />
             </div>
 
             <label style={{ ...s.choice, alignItems: 'flex-start' }}>
@@ -379,7 +389,7 @@ const s = {
     borderRadius: 8, background: '#fff', fontSize: '0.95rem', color: '#1A1208', cursor: 'pointer',
   },
   radio: { width: 22, height: 22, flexShrink: 0, accentColor: '#0D2B3E' },
-  trap: { position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' },
+  trap: { display: 'none' },
   submitRow: { display: 'flex', flexDirection: 'column', gap: 10 },
   submit: {
     minHeight: 54, padding: '14px 24px', background: '#B83E26', color: '#FDFAF5', border: 'none', borderRadius: 10,

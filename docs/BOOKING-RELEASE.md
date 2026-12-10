@@ -16,7 +16,8 @@ Development scope: **frozen** (CEO, 10 Dec 2026). Changes after `c3eb97b0` are c
 | `15dad24` | Release package update (docs only) |
 | `f3ce186` | Visual polish (independently accepted visual candidate) |
 | `7a2c70f` | Final corrective release: the four remaining blockers + CEO copy clarification (7573536319) |
-| this commit | Staff confirmation correction: operator reassignment invalidates the previous operator's checks |
+| `554e0cb` | Staff confirmation correction: operator reassignment invalidates the previous operator's checks |
+| this commit | Guest booking rejection fix: spam trap could be autofilled (CEO browser test 7583682976) |
 
 Independent acceptance (Codex) must run on the **final SHA** recorded on Issue #1.
 
@@ -154,13 +155,13 @@ Gate 4 — smoke test on production (no customer messages):
 ## Re-run the tests
 
 ```
-npm ci && npm test                                   # 87 unit/regression/SEO/blocker/reassignment tests, no network
+npm ci && npm test                                   # 88 unit/regression/SEO/blocker/reassignment tests, no network
 npm run build
 for f in database/schema.sql database/seed.sql database/locations.sql database/northern-expansion.sql database/migrations/0*.sql; do
   npx wrangler d1 execute fijiboundless --local --file="$f"; done
 printf 'ADMIN_PASSWORD=local-e2e-admin\nOPS_WHATSAPP_NUMBER=6790000000\n' > .dev.vars
 npx wrangler pages dev dist --port 8788              # without --d1, so it uses the migrated local DB
-npm i --no-save playwright-core axe-core && node tests/e2e/booking-e2e.mjs   # 244 checks at 320/390/768/1366 px
+npm i --no-save playwright-core axe-core && node tests/e2e/booking-e2e.mjs   # 264 checks at 320/390/768/1366 px
 ```
 The suite allows 6 bookings per hour from one address (the real rate limit). Between repeated runs, clear it locally:
 `npx wrangler d1 execute fijiboundless --local --command "DELETE FROM rate_limit_log"`.
@@ -231,6 +232,30 @@ checked" ticks, so a booking could be confirmed with a new operator on the old o
 
 Mutation checks: no reset on reassignment → 8 tests fail; stale attestation accepted → 1; fare reconfirmation
 removed → 1. Results: `npm test` 87/87; browser suite 244/244 (pre-existing site-wide contrast findings unchanged).
+
+## Guest booking rejection fix (CEO browser test, Issue #1 7583682976)
+
+**Cause.** The visible error "Request rejected" came only from the anti-spam trap field.
+- The trap was hidden by moving it off-screen, and it had the id and label "Company".
+- Browser autofill and password managers fill off-screen fields they recognise, and "company" is an organisation field
+  they fill; `autocomplete="off"` does not stop address autofill.
+- A guest with a saved profile was rejected on every send, because the filled value stayed in the form.
+
+**Fix.**
+- The trap is now not rendered (`display:none` / `hidden`), so autofill skips it; naive bots still fill it.
+- It has a neutral name and label (`fb_hpx`, "Leave this empty"), with password-manager ignore hints.
+- The server still rejects it, under both `hp_field` and the legacy `company` name.
+- If it ever trips, nothing is saved; the form clears the field, keeps the guest's details and says "please press Send
+  again".
+- Rate limiting, validation, consent, atomic de-duplication and session ownership are unchanged.
+
+**Tests.** Unit tests cover both trap names. The browser suite checks at each width that:
+- the trap is not rendered
+- its name, id and label contain no autofill keywords
+- a simulated autofill write gives the recovery message with the form kept and nothing saved
+- pressing Send again succeeds.
+
+`npm test` 88/88; browser suite 264/264.
 
 ## SEO and AI search: submit only after the approved production release
 
