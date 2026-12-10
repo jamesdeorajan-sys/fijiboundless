@@ -5,6 +5,7 @@
 // is what actually intercepts it, since it runs inside your deployment.
 const OLD_HOST = 'fijiboundless.pages.dev';
 const NEW_HOST = 'fijiboundless.com';
+const PRODUCTION_HOSTS = new Set(['fijiboundless.com', 'www.fijiboundless.com']);
 
 // img-src allows any https host (not just 'self') because facility photos
 // and verification photo_urls are arbitrary third-party URLs submitted via
@@ -35,6 +36,12 @@ export async function onRequest({ request, next }) {
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');
+
+  // Only the production site may be indexed. Preview deployments
+  // (*.pages.dev branch/commit hosts), the admin area and the API never are.
+  if (!PRODUCTION_HOSTS.has(url.hostname) || url.pathname.startsWith('/admin') || url.pathname.startsWith('/api/')) {
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
 
   return new Response(response.body, {
     status: response.status,

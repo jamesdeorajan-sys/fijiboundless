@@ -252,3 +252,17 @@ img { display: block; max-width: 100%; }
 @media (max-width: 560px) {
   .bk-row { flex-direction: column; gap: 16px; }
 }
+
+/* Mobile: keep the central transport request one tap away. */
+.bk-sticky-cta { display: none; }
+@media (max-width: 768px) {
+  .bk-sticky-cta {
+    display: block; position: sticky; bottom: 0; z-index: 20;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: rgba(253, 250, 245, 0.97); border-top: 1px solid #D4C9B0;
+  }
+  .bk-sticky-btn {
+    display: block; text-align: center; min-height: 48px; padding: 13px 16px; border-radius: 10px;
+    background: #B83E26; color: #FDFAF5; font-weight: 700; font-size: 1rem;
+  }
+}

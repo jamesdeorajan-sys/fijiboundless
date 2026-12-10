@@ -9,7 +9,7 @@ import * as statsApi from '../functions/api/admin/bookings/stats.js';
 import * as healthApi from '../functions/api/admin/bookings/health.js';
 import * as evidenceApi from '../functions/api/admin/provider-evidence.js';
 import { fijiToday, generateReference, normaliseWhatsApp } from '../functions/_booking.js';
-import { PROVIDERS, PUBLIC_PROVIDERS, isBookableProviderId } from '../src/data/providers.js';
+import { PROVIDERS, PUBLIC_PROVIDERS, PROVIDER_LEADS, isBookableProviderId } from '../src/data/providers.js';
 
 const MIGRATIONS = ['database/migrations/007-rate-limiting.sql', 'database/migrations/009-transport-bookings.sql'];
 const PW = 'test-admin-password';
@@ -152,7 +152,7 @@ for (const [name, over, field] of [
   ['zero passengers', { passengers: 0 }, 'passengers'],
   ['unknown wheelchair type', { wheelchair_type: 'hovercraft' }, 'wheelchair_type'],
   ['unknown provider', { preferred_provider: 'made-up-co' }, 'preferred_provider'],
-  ['non-public provider', { preferred_provider: 'ability-fiji' }, 'preferred_provider'],
+  ['lead (not bookable) provider', { preferred_provider: 'pehicle-tours-fiji' }, 'preferred_provider'],
   ['return before outbound', { trip_type: 'return', return_date: future(5), return_time: '09:00' }, 'return_date'],
   ['return missing', { trip_type: 'return' }, 'return_date'],
   ['missing pickup', { pickup: '  ' }, 'pickup'],
@@ -376,7 +376,17 @@ test('public providers are sourced, carry no partnership claim and no unlicensed
     assert.ok(p.photo === null || (p.imageRights && !/not requested/i.test(p.imageRights)), `${p.id} photo has rights`);
     for (const f of p.features) assert.ok(['public_documented', 'operator_confirmed', 'physically_verified'].includes(f.evidence));
   }
-  for (const p of PROVIDERS.filter(x => !x.publicListing)) assert.equal(isBookableProviderId(p.id), false);
+  for (const p of PROVIDERS.filter(x => x.listing !== 'directory')) assert.equal(isBookableProviderId(p.id), false, `${p.id} not bookable`);
+  for (const p of PUBLIC_PROVIDERS) {
+    assert.ok(['stay_seated', 'transfer', 'unknown'].includes(p.accessType), `${p.id} accessType`);
+    assert.ok(p.sources.every(src => src.accessed), `${p.id} sources dated`);
+    assert.ok(!/partner(ed|ship) with/i.test(p.summary), `${p.id} no affiliation claim`);
+  }
+  for (const p of PROVIDER_LEADS) { assert.ok(p.claim && p.sources.length, `${p.id} lead has claim + source`); }
+  // TTF lift capacity stays unpublished until reconciled privately (CEO, Issue #1).
+  const ttf = PUBLIC_PROVIDERS.find(p => p.id === 'tourist-transport-fiji');
+  assert.equal(ttf.vehicle.liftCapacityKg, null);
+  assert.ok(!JSON.stringify(ttf.features).match(/\d{3}\s?kg/), 'no TTF kg figure published');
   assert.equal(new Set(PROVIDERS.map(p => p.id)).size, PROVIDERS.length);
 });
 

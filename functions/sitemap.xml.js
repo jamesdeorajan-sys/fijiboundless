@@ -12,8 +12,8 @@ const GUIDES_LAST_UPDATED = '2026-07-10'
 const STATIC_ROUTES = [
   { path: '/',          changefreq: 'daily',   priority: '1.0' },
   { path: '/search',    changefreq: 'daily',   priority: '0.9' },
-  { path: '/accessible-transport', changefreq: 'weekly', priority: '0.9' },
-  { path: '/book-transport',       changefreq: 'monthly', priority: '0.8' },
+  { path: '/accessible-transport', changefreq: 'weekly', priority: '0.9', lastmod: '2026-12-10' },
+  { path: '/book-transport',       changefreq: 'monthly', priority: '0.8', lastmod: '2026-12-10' },
   { path: '/concierge', changefreq: 'weekly',  priority: '0.9' },
   { path: '/guides',    changefreq: 'monthly', priority: '0.8' },
   { path: '/about',     changefreq: 'monthly', priority: '0.7' },

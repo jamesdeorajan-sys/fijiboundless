@@ -5,7 +5,8 @@ import { readFileSync, mkdirSync } from 'node:fs';
 const BASE = 'http://localhost:8788';
 const AXE = readFileSync(process.env.AXE_PATH || 'node_modules/axe-core/axe.min.js', 'utf8');
 const PW = 'local-e2e-admin';
-mkdirSync(process.env.SHOTS_DIR || 'shots', { recursive: true });
+const SHOTS = process.env.SHOTS_DIR || 'shots';
+mkdirSync(SHOTS, { recursive: true });
 const results = [];
 const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`); };
 
@@ -29,8 +30,11 @@ async function axe(page, label, scope = '#main-content') {
 const siteWide = [];
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 const viewports = [
   { label: 'desktop', opts: { viewport: { width: 1366, height: 900 } } },
+  { label: 'phone320', opts: { viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: iphone } },
+  { label: 'tablet768', opts: { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: iphone } },
   { label: 'mobile', opts: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' } },
 ];
@@ -52,17 +56,27 @@ for (const { label, opts } of viewports) {
   ok(`${label}: header stays one row (64px)`, navRows <= 66, `${navRows}px`);
   const provHeading = page.getByRole('heading', { name: 'Wheelchair-accessible transport' });
   ok(`${label}: homepage shows transport provider section`, await provHeading.isVisible());
-  await page.screenshot({ path: `shots/${label}-home.png`, fullPage: false });
+  await page.screenshot({ path: `${SHOTS}/${label}-home.png`, fullPage: false });
   await axe(page, `${label} / transport section`, 'section[aria-labelledby="home-transport-title"]');
   const overflowHome = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok(`${label}: homepage has no horizontal scroll`, overflowHome <= 0, `overflow ${overflowHome}px`);
 
   await page.goto(BASE + '/accessible-transport', { waitUntil: 'networkidle' });
-  ok(`${label}: transport page lists 3 providers incl. Care Mobility`, (await page.locator('article').count()) === 3 && await page.getByRole('heading', { name: 'Care Mobility' }).isVisible());
-  ok(`${label}: no partnership claimed`, (await page.getByText('no commercial agreement').count()) === 3);
-  await page.screenshot({ path: `shots/${label}-transport.png`, fullPage: true });
+  ok(`${label}: transport page lists 4 operators incl. Care Mobility + Ability Fiji`, (await page.locator('article').count()) === 4 && await page.getByRole('heading', { name: 'Care Mobility' }).isVisible() && await page.getByRole('heading', { name: 'Ability Fiji' }).isVisible());
+  ok(`${label}: unconfirmed leads listed separately`, (await page.getByText('Not confirmed accessible').count()) >= 3);
+  await page.getByRole('button', { name: 'Suva & Central' }).click();
+  ok(`${label}: area filter narrows to Suva operators`, (await page.locator('article').count()) === 1 && await page.getByRole('heading', { name: 'Care Mobility' }).isVisible());
+  await page.getByRole('button', { name: 'All areas' }).click();
+  const cols = await page.evaluate(() => new Set([...document.querySelectorAll('article')].map(a => Math.round(a.getBoundingClientRect().left))).size);
+  if (label === 'phone320' || label === 'mobile') ok(`${label}: operator cards are a single column`, cols === 1, `${cols} column(s)`);
+  const sticky = page.locator('.bk-sticky-cta');
+  ok(`${label}: sticky request button only on phones/tablets`, (await sticky.isVisible()) === (label !== 'desktop'));
+  const overflowTransport = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  ok(`${label}: transport page has no horizontal scroll`, overflowTransport <= 0, `overflow ${overflowTransport}px`);
+  ok(`${label}: every operator card states no partnership`, (await page.locator('article', { hasText: 'no commercial agreement' }).count()) === 4);
+  await page.screenshot({ path: `${SHOTS}/${label}-transport.png`, fullPage: true });
   await axe(page, `${label} /accessible-transport`);
-  await page.getByRole('link', { name: 'Request transport with Tourist Transport Fiji (TTF)' }).click();
+  await page.getByRole('link', { name: 'Request transport, preferring Tourist Transport Fiji (TTF)' }).click();
   await page.waitForURL(/\/book-transport\?provider=tourist-transport-fiji/);
   ok(`${label}: provider button pre-selects provider`, (await page.locator('#bk-prov').inputValue()) === 'tourist-transport-fiji');
 
@@ -92,7 +106,7 @@ for (const { label, opts } of viewports) {
   await page.getByLabel('WhatsApp number *').fill(`+61 4${String(Date.now()).slice(-8)}`);
   await page.getByLabel('Email *').fill(`e2e+${tag}@example.com`);
   await page.getByRole('checkbox').check();
-  await page.screenshot({ path: `shots/${label}-form-filled.png`, fullPage: true });
+  await page.screenshot({ path: `${SHOTS}/${label}-form-filled.png`, fullPage: true });
 
   // Double-click the submit button: must still produce exactly one booking
   const btn = page.getByRole('button', { name: 'Send request' });
@@ -105,7 +119,7 @@ for (const { label, opts } of viewports) {
   ok(`${label}: focus moves to confirmation heading`, focused === 'Request received');
   const top = await page.evaluate(() => document.querySelector('h1').getBoundingClientRect().top);
   ok(`${label}: confirmation heading is on screen`, top >= 0 && top < 400, `h1 top ${Math.round(top)}px`);
-  await page.screenshot({ path: `shots/${label}-confirmation.png`, fullPage: false });
+  await page.screenshot({ path: `${SHOTS}/${label}-confirmation.png`, fullPage: false });
   await axe(page, `${label} confirmation`);
 
   const list = await adminGet(`/api/admin/bookings?q=${encodeURIComponent(`e2e+${tag}`)}`);
@@ -138,16 +152,25 @@ for (const { label, opts } of viewports) {
   await card.getByRole('button', { name: 'Save changes' }).click();
   const guard = card.getByRole('status');
   await guard.waitFor();
-  ok(`${label}: admin cannot confirm without fare/provider`, /approved fare/i.test(await guard.textContent()), await guard.textContent());
-  await card.getByLabel('Assigned provider').fill('tourist-transport-fiji');
-  await card.getByLabel('Approved fare (FJ$)').fill('210');
-  await card.getByLabel('Operational notes').fill('E2E: lift capacity confirmed by phone');
+  ok(`${label}: admin cannot jump new → confirmed`, /cannot move/i.test(await guard.textContent()), await guard.textContent());
+  await card.getByLabel('Status').selectOption('quote_supplied');
   await card.getByRole('button', { name: 'Save changes' }).click();
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(500);
+  ok(`${label}: admin cannot quote without a fare`, /approved fare/i.test(await card.getByRole('status').textContent()));
+  await card.getByLabel('Approved fare (FJ$)').fill('210');
+  await card.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForTimeout(900);
+  const c2 = page.locator('article', { hasText: ref });
+  if (!(await c2.getByLabel('Status').isVisible().catch(() => false))) await c2.getByRole('button', { name: 'Update' }).click();
+  await c2.getByLabel('Status').selectOption('confirmed');
+  await c2.getByLabel('Assigned provider').fill('tourist-transport-fiji');
+  await c2.getByLabel('Operational notes').fill('E2E: lift capacity confirmed by phone');
+  await c2.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForTimeout(900);
   const confirmed = await adminGet(`/api/admin/bookings?q=${ref}`);
   ok(`${label}: admin confirms with provider + fare`, confirmed.bookings[0]?.status === 'confirmed' && confirmed.bookings[0]?.approved_fare_fjd === 210);
   await page.getByRole('heading', { name: /totals, conversion/ }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `shots/${label}-admin.png`, fullPage: false });
+  await page.screenshot({ path: `${SHOTS}/${label}-admin.png`, fullPage: false });
   await page.evaluate(() => document.querySelectorAll('section').forEach(sec => { if (/Booking|Bookings|provider evidence/i.test(sec.querySelector('h2')?.textContent || '')) sec.setAttribute('data-new', '1') }));
   await axe(page, `${label} /admin booking panels`, '[data-new]');
 
@@ -168,8 +191,8 @@ for (const { label, opts } of viewports) {
   ok(`${label}: no CSP violations from this release (Google Fonts preconnect is pre-existing)`, csp.length === fontCsp.length, csp.filter(e => !fontCsp.includes(e)).slice(0, 2).join(' | '));
   const jsErrors = consoleErrors.filter(e => !/Content Security Policy|Refused to|Failed to load resource/i.test(e));
   ok(`${label}: no JavaScript errors`, jsErrors.length === 0, jsErrors.slice(0, 3).join(' | '));
-  const unexpected = badResponses.filter(r => r !== '400 POST /api/admin/bookings');
-  ok(`${label}: no unexpected failed requests (only the deliberate guardrail 400)`, unexpected.length === 0, [...new Set(badResponses)].join(', '));
+  const unexpected = badResponses.filter(r => r !== '400 POST /api/admin/bookings' && r !== '409 POST /api/admin/bookings');
+  ok(`${label}: no unexpected failed requests (only deliberate guardrail 400/409)`, unexpected.length === 0, [...new Set(badResponses)].join(', '));
   await ctx.close();
 }
 await browser.close();

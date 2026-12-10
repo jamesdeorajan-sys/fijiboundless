@@ -1,4 +1,12 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# AI search crawlers may read all public content (same rules, stated explicitly).
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
 
 Sitemap: https://fijiboundless.com/sitemap.xml

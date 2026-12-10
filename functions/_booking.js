@@ -632,7 +632,7 @@ export async function bookingHealth(env, nowMs = Date.now()) {
   });
 
   const staleProviders = PROVIDERS
-    .filter(p => p.publicListing)
+    .filter(p => p.listing === 'directory' || p.listing === 'lead')
     .filter(p => (nowMs - new Date(`${p.lastReviewed}T00:00:00Z`).getTime()) / 86400000 > 90)
     .map(p => p.id);
   checks.push({

@@ -53,7 +53,7 @@ test('other guides are byte-for-byte unchanged', () => {
   assert.equal(strip(now), strip(before));
 });
 
-test('admin, robots and existing security headers untouched', () => {
+test('shared helpers and cron worker untouched (middleware/robots: see seo.test.mjs)', () => {
   const shared = readFileSync('functions/_shared.js', 'utf8');
   assert.equal(shared.replace('ORDER BY verified_at DESC, id DESC LIMIT 1', 'ORDER BY verified_at DESC LIMIT 1'), baseFile('functions/_shared.js'),
     '_shared.js differs from base only by the deterministic verification tie-break');
