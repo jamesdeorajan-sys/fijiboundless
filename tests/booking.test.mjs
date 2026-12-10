@@ -256,8 +256,10 @@ test('admin endpoints fail closed when ADMIN_PASSWORD is not configured', async 
 });
 
 // ── Admin queue and guardrails ───────────────────────────────────────────────
+// Sends the booking's current version unless the test supplies one.
 async function update(env, body) {
-  const res = await adminBookings.onRequestPost({ request: post('/api/admin/bookings', body, { headers: admin }), env });
+  const version = body.expected_version ?? env.DB.raw.prepare('SELECT version FROM transport_bookings WHERE reference = ?').get(body.reference)?.version ?? 0;
+  const res = await adminBookings.onRequestPost({ request: post('/api/admin/bookings', { ...body, expected_version: version }, { headers: admin }), env });
   return { res, data: await res.json() };
 }
 
@@ -284,12 +286,13 @@ test('status guardrails: fare before quote/confirm, provider before confirm, rev
   assert.equal((await update(env, { reference: ref, status: 'quote_supplied', approved_fare_fjd: 185 })).res.status, 200);
   assert.equal((await update(env, { reference: ref, status: 'confirmed' })).data.field, 'assigned_provider');
   assert.equal((await update(env, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji' })).res.status, 200);
+  assert.equal((await update(env, { reference: ref, status: 'completed' })).res.status, 200);
   assert.equal((await update(env, { reference: ref, status: 'paid' })).data.field, 'platform_revenue_fjd');
   assert.equal((await update(env, { reference: ref, status: 'paid', platform_revenue_fjd: 25 })).res.status, 200);
   assert.equal((await update(env, { reference: ref, approved_fare_fjd: -1 })).data.field, 'approved_fare_fjd');
 
   const events = await (await adminBookings.onRequestGet({ request: get(`/api/admin/bookings?reference=${ref}&events=1`, admin), env })).json();
-  assert.equal(events.events.length, 4, 'created + 3 successful changes');
+  assert.equal(events.events.length, 5, 'created + 4 successful changes');
   assert.equal(events.events[0].to_status, 'paid');
 
   const { data: d2 } = await submit(env, validBody({ travel_time: '06:00' }));
@@ -309,8 +312,11 @@ test('stats: conversion, revenue (paid only), unmet demand, test/duplicate exclu
   const env = makeEnv();
   const refs = [];
   for (let i = 0; i < 6; i++) refs.push((await submit(env, validBody({ travel_time: `0${i}:15` }))).data.reference);
-  await update(env, { reference: refs[0], status: 'paid', approved_fare_fjd: 200, assigned_provider: 'tourist-transport-fiji', platform_revenue_fjd: 30 });
-  await update(env, { reference: refs[1], status: 'confirmed', approved_fare_fjd: 150, assigned_provider: 'accessible-fiji-rosie' });
+  for (const st of ['quote_supplied', 'confirmed', 'completed', 'paid']) {
+    await update(env, { reference: refs[0], status: st, approved_fare_fjd: 200, assigned_provider: 'tourist-transport-fiji', platform_revenue_fjd: 30 });
+  }
+  await update(env, { reference: refs[1], status: 'quote_supplied', approved_fare_fjd: 150 });
+  await update(env, { reference: refs[1], status: 'confirmed', assigned_provider: 'accessible-fiji-rosie' });
   await update(env, { reference: refs[2], status: 'cancelled', cancel_reason: 'no_suitable_vehicle' });
   await update(env, { reference: refs[3], status: 'cancelled', cancel_reason: 'test' });
   await update(env, { reference: refs[4], status: 'cancelled', cancel_reason: 'duplicate' });
@@ -372,4 +378,117 @@ test('public providers are sourced, carry no partnership claim and no unlicensed
   }
   for (const p of PROVIDERS.filter(x => !x.publicListing)) assert.equal(isBookableProviderId(p.id), false);
   assert.equal(new Set(PROVIDERS.map(p => p.id)).size, PROVIDERS.length);
+});
+
+// ── Codex acceptance blockers (report 7568412372) ───────────────────────────
+test('distinct journeys are never merged: destination, return leg, party size', async () => {
+  const env = makeEnv();
+  const base = { travel_date: future(12), travel_time: '10:00' };
+  const a = await submit(env, validBody(base));
+  const b = await submit(env, validBody({ ...base, destination: 'Outrigger Fiji Beach Resort' }));
+  const c = await submit(env, validBody({ ...base, trip_type: 'return', return_date: future(15), return_time: '09:00' }));
+  const d = await submit(env, validBody({ ...base, trip_type: 'return', return_date: future(16), return_time: '09:00' }));
+  const e = await submit(env, validBody({ ...base, passengers: 5 }));
+  for (const r of [a, b, c, d, e]) assert.equal(r.res.status, 201);
+  assert.equal(new Set([a, b, c, d, e].map(r => r.data.reference)).size, 5);
+  const retry = await submit(env, validBody({ ...base, destination: 'outrigger fiji beach resort' }));
+  assert.equal(retry.data.duplicate, true, 'exact retry of journey b is still caught');
+  assert.equal(retry.data.reference, b.data.reference);
+  assert.equal(count(env), 5);
+});
+
+test('concurrent conflicting staff edits: exactly one wins, the other gets 409', async () => {
+  const env = makeEnv();
+  const { data } = await submit(env, validBody());
+  const ref = data.reference;
+  await update(env, { reference: ref, status: 'quote_supplied', approved_fare_fjd: 180 });
+  const v = env.DB.raw.prepare('SELECT version FROM transport_bookings WHERE reference = ?').get(ref).version;
+  const [x, y] = await Promise.all([
+    update(env, { reference: ref, expected_version: v, status: 'confirmed', assigned_provider: 'tourist-transport-fiji' }),
+    update(env, { reference: ref, expected_version: v, status: 'confirmed', assigned_provider: 'accessible-fiji-rosie' }),
+  ]);
+  assert.deepEqual([x.res.status, y.res.status].sort(), [200, 409]);
+  const row = env.DB.raw.prepare('SELECT assigned_provider, version FROM transport_bookings WHERE reference = ?').get(ref);
+  assert.equal(row.version, v + 1);
+  const winner = x.res.status === 200 ? 'tourist-transport-fiji' : 'accessible-fiji-rosie';
+  assert.equal(row.assigned_provider, winner);
+  const n = env.DB.raw.prepare("SELECT COUNT(*) AS n FROM transport_booking_events WHERE to_status = 'confirmed'").get().n;
+  assert.equal(n, 1, 'one audit row for the winning write only');
+});
+
+test('stale version is refused even when sequential', async () => {
+  const env = makeEnv();
+  const { data } = await submit(env, validBody());
+  assert.equal((await update(env, { reference: data.reference, expected_version: 0, status: 'acknowledged' })).res.status, 200);
+  const stale = await update(env, { reference: data.reference, expected_version: 0, ops_notes: 'late edit' });
+  assert.equal(stale.res.status, 409);
+  const missing = await adminBookings.onRequestPost({ request: post('/api/admin/bookings', { reference: data.reference, status: 'cancelled' }, { headers: admin }), env });
+  assert.equal(missing.status, 400, 'expected_version is required');
+});
+
+test('invalid status transitions are refused', async () => {
+  const env = makeEnv();
+  const { data } = await submit(env, validBody());
+  const ref = data.reference;
+  const r1 = await update(env, { reference: ref, status: 'paid', approved_fare_fjd: 1, assigned_provider: 'x', platform_revenue_fjd: 1 });
+  assert.equal(r1.res.status, 409);
+  assert.equal((await update(env, { reference: ref, status: 'completed', approved_fare_fjd: 1, assigned_provider: 'x' })).res.status, 409);
+  await update(env, { reference: ref, status: 'cancelled', cancel_reason: 'customer_cancelled' });
+  assert.equal((await update(env, { reference: ref, status: 'confirmed', approved_fare_fjd: 1, assigned_provider: 'x' })).res.status, 409);
+  assert.equal((await update(env, { reference: ref, status: 'acknowledged' })).res.status, 200, 'reopen allowed');
+});
+
+test('privacy: erasing personal details keeps anonymous totals and blocks further edits', async () => {
+  const { onRequestPost: erase } = await import('../functions/api/admin/bookings/erase.js');
+  const env = makeEnv();
+  const { data } = await submit(env, validBody({ notes: 'flight FJ910', accessibility_needs: 'private detail' }));
+  await update(env, { reference: data.reference, status: 'acknowledged', ops_notes: 'called guest on mobile' });
+  const before = await (await statsApi.onRequestGet({ request: get('/api/admin/bookings/stats', admin), env })).json();
+  const noAuth = await erase({ request: post('/api/admin/bookings/erase', { reference: data.reference, confirm: 'ERASE' }), env });
+  assert.equal(noAuth.status, 401);
+  const noConfirm = await erase({ request: post('/api/admin/bookings/erase', { reference: data.reference }, { headers: admin }), env });
+  assert.equal(noConfirm.status, 400);
+  const ok = await erase({ request: post('/api/admin/bookings/erase', { reference: data.reference, confirm: 'ERASE' }, { headers: admin }), env });
+  assert.equal(ok.status, 200);
+  const row = env.DB.raw.prepare('SELECT * FROM transport_bookings WHERE reference = ?').get(data.reference);
+  for (const f of ['customer_name', 'whatsapp', 'email']) assert.equal(row[f], '[erased]');
+  for (const f of ['notes', 'accessibility_needs', 'ops_notes']) assert.equal(row[f], null);
+  const dump = JSON.stringify(env.DB.raw.prepare('SELECT * FROM transport_booking_events').all());
+  assert.ok(!dump.includes('called guest') && !dump.includes('FJ910') && !dump.includes('private detail'), 'event details redacted');
+  const after = await (await statsApi.onRequestGet({ request: get('/api/admin/bookings/stats', admin), env })).json();
+  assert.equal(after.totals.requests, before.totals.requests);
+  assert.equal((await update(env, { reference: data.reference, status: 'cancelled', cancel_reason: 'other' })).res.status, 409);
+  const again = await erase({ request: post('/api/admin/bookings/erase', { reference: data.reference, confirm: 'ERASE' }, { headers: admin }), env });
+  assert.equal(again.status, 404);
+});
+
+test('trial metric: average hours to first staff action', async () => {
+  const env = makeEnv();
+  const { data } = await submit(env, validBody());
+  env.DB.raw.prepare("UPDATE transport_bookings SET created_at = datetime('now','-3 hours')").run();
+  await update(env, { reference: data.reference, status: 'acknowledged' });
+  const s = await (await statsApi.onRequestGet({ request: get('/api/admin/bookings/stats', admin), env })).json();
+  assert.equal(s.totals.actioned_requests, 1);
+  assert.ok(s.totals.avg_hours_to_first_action >= 2.9 && s.totals.avg_hours_to_first_action <= 3.1, String(s.totals.avg_hours_to_first_action));
+});
+
+test('clean one-pass init: correction note is deterministically the latest (same-second rows)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const env = makeEnv();
+  const db = env.DB.raw;
+  db.exec(readFileSync('database/schema.sql', 'utf8').replace(/CREATE TABLE IF NOT EXISTS rate_limit_log[\s\S]*?;/, ''));
+  db.exec(`INSERT INTO facilities (id, name, category, division, island, town_or_area, lat, lng) VALUES
+    (110, 'Tourist Transport Fiji (TTF)', 'transport', 'Western', 'Viti Levu', 'Nadi', -17.7, 177.4),
+    (111, 'Rosie Holidays Accessible Transfers', 'transport', 'Western', 'Viti Levu', 'Nadi', -17.7, 177.4);
+    INSERT INTO verifications (facility_id, verified_by, status, notes) VALUES (110, 'community', 'verified', 'old note'), (111, 'community', 'verified', 'old note');`);
+  db.exec(readFileSync('database/migrations/010-transport-research-correction.sql', 'utf8'));
+  db.exec(readFileSync('database/migrations/010-transport-research-correction.sql', 'utf8'));
+  const pick = id => db.prepare(`SELECT notes FROM verifications WHERE id = (SELECT id FROM verifications WHERE facility_id = ? ORDER BY verified_at DESC, id DESC LIMIT 1)`).get(id).notes;
+  assert.match(pick(110), /no longer the only wheelchair-lift vehicle/);
+  assert.match(pick(111), /Accessible Fiji/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM verifications WHERE verifier_name LIKE 'FijiBoundless research update%'").get().n, 2, 're-run adds nothing');
+  // Even with identical timestamps the id tie-break used by the facility API picks the newest row.
+  db.exec("UPDATE verifications SET verified_at = '2026-01-01 00:00:00'");
+  assert.match(pick(110), /no longer the only/);
+  assert.match(readFileSync('functions/_shared.js', 'utf8'), /ORDER BY verified_at DESC, id DESC LIMIT 1/);
 });

@@ -19,10 +19,17 @@ export function makeD1(...migrationFiles) {
   return {
     raw: db,
     prepare: sql => new Stmt(db, sql),
+    // Like D1, a batch runs as one atomic transaction with no interleaving.
     async batch(stmts) {
       db.exec('BEGIN');
-      try { const out = []; for (const s of stmts) out.push(await s.run()); db.exec('COMMIT'); return out; }
-      catch (e) { db.exec('ROLLBACK'); throw e; }
+      try {
+        const out = stmts.map(st => {
+          const r = db.prepare(st.sql).run(...st.params);
+          return { success: true, meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+        });
+        db.exec('COMMIT');
+        return out;
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
     },
   };
 }

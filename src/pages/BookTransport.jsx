@@ -308,6 +308,11 @@ export default function BookTransport() {
                 transport operators to arrange this trip. *
               </span>
             </label>
+            <p style={s.small} id="privacy-note">
+              Your details are only used to arrange this trip. Our team shares your journey and mobility needs with the
+              operator it contacts, never your email. To have your details deleted, <Link to="/contact" style={s.link}>contact us</Link> with
+              your booking reference.
+            </p>
           </fieldset>
 
           <div style={s.submitRow}>

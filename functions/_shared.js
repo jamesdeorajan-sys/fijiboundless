@@ -172,6 +172,6 @@ export const FACILITY_SELECT = `
   LEFT JOIN accessibility_features af ON af.facility_id = f.id
   LEFT JOIN verifications v ON v.id = (
     SELECT id FROM verifications
-    WHERE facility_id = f.id ORDER BY verified_at DESC LIMIT 1
+    WHERE facility_id = f.id ORDER BY verified_at DESC, id DESC LIMIT 1
   )
 `;

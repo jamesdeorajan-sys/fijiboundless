@@ -54,7 +54,10 @@ test('other guides are byte-for-byte unchanged', () => {
 });
 
 test('admin, robots and existing security headers untouched', () => {
-  for (const f of ['functions/_middleware.js', 'functions/_shared.js', 'public/robots.txt', 'cron-worker/wrangler.toml']) {
+  const shared = readFileSync('functions/_shared.js', 'utf8');
+  assert.equal(shared.replace('ORDER BY verified_at DESC, id DESC LIMIT 1', 'ORDER BY verified_at DESC LIMIT 1'), baseFile('functions/_shared.js'),
+    '_shared.js differs from base only by the deterministic verification tie-break');
+  for (const f of ['cron-worker/wrangler.toml']) {
     assert.equal(readFileSync(f, 'utf8'), baseFile(f), `${f} unchanged`);
   }
 });

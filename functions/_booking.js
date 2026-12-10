@@ -17,6 +17,19 @@ export const STATUSES = [
   'new', 'acknowledged', 'provider_contacted', 'quote_supplied',
   'confirmed', 'completed', 'paid', 'cancelled',
 ];
+// Allowed status moves. Staying on the same status (editing fields) is always
+// allowed. 'paid' is final; a cancelled request can be reopened.
+export const TRANSITIONS = {
+  new: ['acknowledged', 'provider_contacted', 'quote_supplied', 'cancelled'],
+  acknowledged: ['provider_contacted', 'quote_supplied', 'cancelled'],
+  provider_contacted: ['quote_supplied', 'cancelled'],
+  quote_supplied: ['provider_contacted', 'confirmed', 'cancelled'],
+  confirmed: ['completed', 'cancelled'],
+  completed: ['paid'],
+  paid: [],
+  cancelled: ['acknowledged'],
+};
+
 export const CANCEL_REASONS = [
   'customer_cancelled', 'no_suitable_vehicle', 'no_provider_response',
   'price_declined', 'duplicate', 'test', 'other',
@@ -275,14 +288,21 @@ export async function createBooking(env, request, body, { nowMs = Date.now(), ra
   const sameSession = await findByIdempotencyKey(env, input.idempotency_key);
   if (sameSession) return { status: 200, body: publicResult(env, sameSession, true) };
 
-  // 2. Same person, same journey, a few minutes apart (new tab, refreshed form).
+  // 2. Exact retry of the same journey from a new tab or refreshed form. Every
+  //    journey field must match, so distinct destinations, return legs or
+  //    party sizes are always stored as separate requests.
   const recent = await env.DB.prepare(
     `SELECT * FROM transport_bookings
-      WHERE whatsapp = ? AND travel_date = ? AND travel_time = ? AND lower(pickup) = lower(?)
+      WHERE whatsapp = ? AND travel_date = ? AND travel_time = ?
+        AND lower(pickup) = lower(?) AND lower(destination) = lower(?)
+        AND trip_type = ? AND IFNULL(return_date, '') = ? AND IFNULL(return_time, '') = ?
+        AND passengers = ? AND wheelchair_type = ?
         AND status != 'cancelled'
         AND created_at > datetime('now', ?)
       ORDER BY id DESC LIMIT 1`
-  ).bind(input.whatsapp, input.travel_date, input.travel_time, input.pickup, `-${DEDUPE_WINDOW_MINUTES} minutes`).first();
+  ).bind(input.whatsapp, input.travel_date, input.travel_time, input.pickup, input.destination,
+    input.trip_type, input.return_date || '', input.return_time || '', input.passengers, input.wheelchair_type,
+    `-${DEDUPE_WINDOW_MINUTES} minutes`).first();
   if (recent) return { status: 200, body: publicResult(env, recent, true) };
 
   // 3. Abuse protection (after de-duplication, so honest retries don't count).
@@ -350,7 +370,7 @@ export async function recordHandover(env, body) {
 const ADMIN_COLUMNS = `id, reference, pickup, destination, travel_date, travel_time, trip_type, return_date, return_time,
   passengers, wheelchair_type, boarding_assistance, accessibility_needs, customer_name, whatsapp, email, notes,
   preferred_provider, source_path, status, cancel_reason, assigned_provider, approved_fare_fjd, platform_revenue_fjd,
-  ops_notes, whatsapp_opened_at, created_at, updated_at`;
+  ops_notes, whatsapp_opened_at, version, erased_at, created_at, updated_at`;
 
 export async function listBookings(env, { status, limit = 50, offset = 0, q } = {}) {
   const where = [];
@@ -391,12 +411,28 @@ export async function updateBooking(env, body) {
   const reference = typeof body?.reference === 'string' ? body.reference : '';
   const row = await env.DB.prepare('SELECT * FROM transport_bookings WHERE reference = ?').bind(reference).first();
   if (!row) throw new BookingError('Booking not found', 404);
+  if (row.erased_at) throw new BookingError('Personal details were erased; this booking can no longer be edited', 409);
+
+  // Optimistic concurrency: the editor must have seen the current version.
+  const expected = Number(body.expected_version);
+  if (!Number.isInteger(expected) || expected < 0) {
+    throw new BookingError('expected_version is required — reload the queue and try again', 400, 'expected_version');
+  }
+  if (expected !== row.version) {
+    throw new BookingError('Someone else updated this booking. Reload it to see their change, then try again.', 409, 'expected_version');
+  }
 
   const next = { ...row };
   const changed = {};
   const set = (k, v) => { if (v !== undefined && v !== row[k]) { next[k] = v; changed[k] = v; } };
 
-  if (body.status !== undefined) set('status', oneOf(body.status, STATUSES, 'status'));
+  if (body.status !== undefined) {
+    const to = oneOf(body.status, STATUSES, 'status');
+    if (to !== row.status && !TRANSITIONS[row.status].includes(to)) {
+      throw new BookingError(`Cannot move from "${row.status.replace(/_/g, ' ')}" to "${to.replace(/_/g, ' ')}"`, 409, 'status');
+    }
+    set('status', to);
+  }
   if (body.cancel_reason !== undefined) set('cancel_reason', body.cancel_reason ? oneOf(body.cancel_reason, CANCEL_REASONS, 'cancel_reason') : null);
   if (body.assigned_provider !== undefined) set('assigned_provider', longText(body.assigned_provider, 'assigned_provider', 100));
   set('approved_fare_fjd', money(body.approved_fare_fjd, 'approved_fare_fjd'));
@@ -427,21 +463,56 @@ export async function updateBooking(env, body) {
   if (Object.keys(changed).length === 0) return { booking: row, changed: false };
 
   const changedBy = longText(body.changed_by, 'changed_by', 60) || 'admin';
-  await env.DB.batch([
+  // One transaction: the update only applies if the version is unchanged, and
+  // the audit row is only written if that update applied (changes() = 1).
+  const results = await env.DB.batch([
     env.DB.prepare(
       `UPDATE transport_bookings
           SET status = ?, cancel_reason = ?, assigned_provider = ?, approved_fare_fjd = ?,
-              platform_revenue_fjd = ?, ops_notes = ?, updated_at = datetime('now')
-        WHERE id = ?`
+              platform_revenue_fjd = ?, ops_notes = ?, version = version + 1, updated_at = datetime('now')
+        WHERE id = ? AND version = ?`
     ).bind(next.status, next.cancel_reason, next.assigned_provider, next.approved_fare_fjd,
-      next.platform_revenue_fjd, next.ops_notes, row.id),
+      next.platform_revenue_fjd, next.ops_notes, row.id, expected),
     env.DB.prepare(
-      `INSERT INTO transport_booking_events (booking_id, from_status, to_status, changed_by, detail) VALUES (?,?,?,?,?)`
+      `INSERT INTO transport_booking_events (booking_id, from_status, to_status, changed_by, detail)
+       SELECT ?, ?, ?, ?, ? WHERE changes() = 1`
     ).bind(row.id, row.status, next.status, changedBy, JSON.stringify(changed)),
   ]);
+  if (!results[0].meta || results[0].meta.changes !== 1) {
+    throw new BookingError('Someone else updated this booking. Reload it to see their change, then try again.', 409, 'expected_version');
+  }
 
   const updated = await env.DB.prepare(`SELECT ${ADMIN_COLUMNS} FROM transport_bookings WHERE id = ?`).bind(row.id).first();
   return { booking: updated, changed: true };
+}
+
+// Privacy: erase a customer's personal details on request. The anonymous
+// journey, status and money fields stay so trial metrics remain correct.
+export async function eraseBookingPersonalData(env, body) {
+  const reference = typeof body?.reference === 'string' ? body.reference : '';
+  if (body?.confirm !== 'ERASE') throw new BookingError('Type ERASE to confirm', 400, 'confirm');
+  const changedBy = longText(body?.changed_by, 'changed_by', 60) || 'admin';
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE transport_bookings
+          SET customer_name = '[erased]', whatsapp = '[erased]', email = '[erased]',
+              notes = NULL, accessibility_needs = NULL, ops_notes = NULL, source_path = NULL,
+              handover_token = 'erased', erased_at = datetime('now'),
+              version = version + 1, updated_at = datetime('now')
+        WHERE reference = ? AND erased_at IS NULL`
+    ).bind(reference),
+    env.DB.prepare(
+      `INSERT INTO transport_booking_events (booking_id, from_status, to_status, changed_by, detail)
+       SELECT id, status, status, ?, '{"erased":true}' FROM transport_bookings WHERE reference = ? AND changes() = 1`
+    ).bind(changedBy, reference),
+    // Event details can contain ops notes typed by staff; clear them too.
+    env.DB.prepare(
+      `UPDATE transport_booking_events SET detail = '{"redacted":true}'
+        WHERE booking_id = (SELECT id FROM transport_bookings WHERE reference = ?) AND detail NOT LIKE '{"erased"%'`
+    ).bind(reference),
+  ]);
+  if (!results[0].meta || results[0].meta.changes !== 1) throw new BookingError('Booking not found or already erased', 404);
+  return { erased: true, reference };
 }
 
 export async function bookingEvents(env, reference) {
@@ -463,7 +534,7 @@ export async function bookingStats(env) {
   const day = `date(created_at, '+12 hours')`;
   const month = `strftime('%Y-%m', created_at, '+12 hours')`;
 
-  const [totals, daily, monthly, byStatus, byMobility, topRoutes] = await Promise.all([
+  const [totals, response, daily, monthly, byStatus, byMobility, topRoutes] = await Promise.all([
     env.DB.prepare(`SELECT
         SUM(CASE WHEN ${real} THEN 1 ELSE 0 END) AS requests,
         SUM(CASE WHEN ${won} THEN 1 ELSE 0 END) AS confirmed,
@@ -473,6 +544,11 @@ export async function bookingStats(env) {
         ROUND(SUM(CASE WHEN status = 'paid' THEN COALESCE(platform_revenue_fjd,0) ELSE 0 END), 2) AS revenue_fjd,
         ROUND(SUM(CASE WHEN ${won} THEN COALESCE(approved_fare_fjd,0) ELSE 0 END), 2) AS confirmed_fares_fjd
       FROM transport_bookings`).first(),
+    env.DB.prepare(`SELECT ROUND(AVG((julianday(first_move) - julianday(b.created_at)) * 24), 1) AS avg_hours, COUNT(*) AS n
+      FROM transport_bookings b
+      JOIN (SELECT booking_id, MIN(created_at) AS first_move FROM transport_booking_events
+             WHERE from_status = 'new' AND to_status != 'new' GROUP BY booking_id) e ON e.booking_id = b.id
+      WHERE ${real.replace(/status/g, 'b.status').replace(/cancel_reason/g, 'b.cancel_reason')}`).first(),
     env.DB.prepare(`SELECT ${day} AS period, COUNT(*) AS requests,
         SUM(CASE WHEN ${won} THEN 1 ELSE 0 END) AS confirmed,
         SUM(CASE WHEN ${unmet} THEN 1 ELSE 0 END) AS unmet_demand,
@@ -509,6 +585,8 @@ export async function bookingStats(env) {
       unmet_demand: totals?.unmet_demand || 0,
       stale_new: totals?.stale_new || 0,
       whatsapp_opened: totals?.whatsapp_opened || 0,
+      avg_hours_to_first_action: response?.avg_hours ?? null,
+      actioned_requests: response?.n || 0,
     },
     daily: withRate(daily),
     monthly: withRate(monthly),

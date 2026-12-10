@@ -125,6 +125,7 @@ function BookingStatsPanel({ api, refreshKey }) {
             <Tile n={t.unmet_demand} label="Unmet demand" />
             <Tile n={t.stale_new} label="New > 48 h, not actioned" warn={t.stale_new > 0} />
             <Tile n={t.whatsapp_opened} label="Opened WhatsApp" />
+            <Tile n={t.avg_hours_to_first_action == null ? '—' : `${t.avg_hours_to_first_action} h`} label={`Avg time to first action (${t.actioned_requests} requests)`} />
           </div>
 
           <div role="group" aria-label="Period" style={s.tabs}>
@@ -252,6 +253,7 @@ function BookingCard({ b, api, opsName, onSaved }) {
         method: 'POST',
         body: {
           reference: b.reference,
+          expected_version: b.version,
           status: form.status,
           cancel_reason: form.status === 'cancelled' ? form.cancel_reason || null : null,
           assigned_provider: form.assigned_provider,
@@ -268,6 +270,19 @@ function BookingCard({ b, api, opsName, onSaved }) {
       setMsg({ ok: false, text: err.message })
     } finally {
       setSaving(false)
+    }
+  }
+
+  const [eraseText, setEraseText] = useState('')
+  async function erase() {
+    setMsg(null)
+    try {
+      await api('/api/admin/bookings/erase', { method: 'POST', body: { reference: b.reference, confirm: eraseText, changed_by: opsName || undefined } })
+      setMsg({ ok: true, text: 'Personal details erased.' })
+      setEraseText('')
+      onSaved()
+    } catch (err) {
+      setMsg({ ok: false, text: err.message })
     }
   }
 
@@ -310,9 +325,13 @@ function BookingCard({ b, api, opsName, onSaved }) {
         {b.cancel_reason && <> · Cancelled: {b.cancel_reason.replace(/_/g, ' ')}</>}
       </p>
 
+      {b.erased_at ? (
+        <p style={s.small}>Personal details erased {b.erased_at} UTC. Kept for anonymous totals only.</p>
+      ) : (
       <button type="button" style={s.smallBtn} aria-expanded={open} onClick={() => setOpen(o => !o)}>
         {open ? 'Close' : 'Update'}
       </button>
+      )}
 
       {open && (
         <form onSubmit={save} style={s.editForm}>
@@ -358,6 +377,17 @@ function BookingCard({ b, api, opsName, onSaved }) {
             <button type="button" style={s.smallBtn} onClick={loadEvents}>Show history</button>
           </div>
           {msg && <p role="status" style={msg.ok ? s.ok : s.error}>{msg.ok ? '✓' : '⚠'} {msg.text}</p>}
+          <details style={s.eraseBox}>
+            <summary style={s.eraseSummary}>Erase customer's personal details (privacy request)</summary>
+            <p style={s.small}>Removes name, WhatsApp, email, notes and accessibility details permanently. The anonymous journey stays for totals.</p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+              <div style={s.field}>
+                <label style={s.label} htmlFor={`er-${id}`}>Type ERASE to confirm</label>
+                <input id={`er-${id}`} style={s.input} value={eraseText} onChange={e => setEraseText(e.target.value)} autoComplete="off" />
+              </div>
+              <button type="button" style={s.dangerBtn} disabled={eraseText !== 'ERASE'} onClick={erase}>Erase details</button>
+            </div>
+          </details>
           {events && (
             <ol style={s.history}>
               {events.map((ev, i) => (
@@ -527,4 +557,7 @@ const s = {
   label: { fontSize: '0.84rem', fontWeight: 700, color: '#1A1208' },
   input: { width: '100%', minHeight: 42, padding: '8px 10px', fontSize: '0.95rem', border: '1px solid #D4C9B0', borderRadius: 8, fontFamily: 'inherit', background: '#fff' },
   history: { paddingLeft: 18, fontSize: '0.82rem', color: '#4A3F2F' },
+  eraseBox: { borderTop: '1px solid #EDE5D0', paddingTop: 10 },
+  eraseSummary: { cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700, color: '#8B1A1A', minHeight: 32 },
+  dangerBtn: { padding: '10px 16px', minHeight: 42, border: 'none', borderRadius: 8, background: '#8B1A1A', color: '#fff', fontWeight: 700 },
 }

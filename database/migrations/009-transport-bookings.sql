@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS transport_bookings (
   ops_notes            TEXT,
 
   whatsapp_opened_at   TEXT,
+  version              INTEGER NOT NULL DEFAULT 0,          -- optimistic concurrency for staff edits
+  erased_at            TEXT,                                -- personal details erased on request
   created_at           TEXT    NOT NULL DEFAULT (datetime('now')),
   updated_at           TEXT    NOT NULL DEFAULT (datetime('now'))
 );
