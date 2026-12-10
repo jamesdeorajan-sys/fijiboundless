@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PUBLIC_PROVIDERS, PROVIDER_LEADS, EVIDENCE_LEVELS, ACCESS_TYPES, REGIONS } from '../data/providers.js'
+import { PUBLIC_PROVIDERS, PROVIDER_LEADS, EVIDENCE_LEVELS, ACCESS_TYPES, REGIONS, isBookableProviderId } from '../data/providers.js'
 
 // Accessible transport provider directory. Every fact shows its evidence
 // level; photos appear only once the provider's permission is recorded.
@@ -43,7 +43,12 @@ export default function ProviderCards({ from = '/accessible-transport', filters 
 // Photographic card when an authorised photo exists (photo.src + recorded
 // imageRights); otherwise a compact text-only card. Never a stand-in image.
 function ProviderCard({ p, from }) {
-  const href = `/book-transport?provider=${encodeURIComponent(p.id)}&from=${encodeURIComponent(from)}`
+  // Operators whose equipment is unconfirmed get a general enquiry, not a
+  // preferred-operator request that would imply suitable bookable inventory.
+  const confirmed = isBookableProviderId(p.id)
+  const href = confirmed
+    ? `/book-transport?provider=${encodeURIComponent(p.id)}&from=${encodeURIComponent(from)}`
+    : `/book-transport?from=${encodeURIComponent(from)}`
   const seated = p.accessType === 'stay_seated'
   return (
     <article className="prov-card" style={s.card} aria-labelledby={`prov-${p.id}`}>
@@ -72,10 +77,16 @@ function ProviderCard({ p, from }) {
         </p>
         <p style={s.tagline}>{p.tagline || p.summary}</p>
 
-        <Link to={href} style={s.btn} aria-label={`Request transport, preferring ${p.name}`}>
-          Request this operator
-        </Link>
-        <p style={s.independent}>Independent operator — no commercial agreement. We confirm suitability and price.</p>
+        {confirmed ? (
+          <Link to={href} style={s.btn} aria-label={`Request transport, preferring ${p.name}`}>
+            Request this operator
+          </Link>
+        ) : (
+          <Link to={href} style={{ ...s.btn, ...s.btnSecondary }} aria-label={`Send a general transport enquiry (${p.name} not yet confirmed)`}>
+            Send a general enquiry
+          </Link>
+        )}
+        <p style={s.independent}>Our Fiji booking team will confirm vehicle suitability, availability and pricing before your booking is confirmed.</p>
 
         <details style={s.details}>
           <summary style={s.summaryToggle}>Specs and sources</summary>
@@ -169,6 +180,7 @@ const s = {
     display: 'block', textAlign: 'center', padding: '12px 16px', minHeight: 48, background: '#B83E26',
     color: '#FDFAF5', borderRadius: 10, fontWeight: 700, fontSize: '0.98rem', marginTop: 'auto',
   },
+  btnSecondary: { background: '#FFFFFF', color: '#0D2B3E', border: '2px solid #0D2B3E' },
   independent: { fontSize: '0.76rem', color: '#4A3F2F', textAlign: 'center' },
   details: { borderTop: '1px solid #EFE7D6', paddingTop: 2 },
   summaryToggle: { cursor: 'pointer', fontWeight: 700, fontSize: '0.86rem', color: '#0A3D50', minHeight: 44, display: 'flex', alignItems: 'center' },

@@ -81,9 +81,35 @@ test('valid request is saved before anything else and gets a unique reference', 
   assert.equal(count(env, 'transport_booking_events'), 1);
 });
 
-test('reference generator produces distinct references', () => {
-  const refs = new Set(Array.from({ length: 2000 }, () => generateReference()));
-  assert.equal(refs.size, 2000);
+// 31^5 ≈ 28.6M suffixes per day, so rare same-day collisions are expected by
+// the birthday bound (~7% chance somewhere in 2000 draws). The guarantee is
+// near-uniqueness plus a retry on collision, not zero collisions.
+test('reference generator: correct format and near-unique', () => {
+  const refs = Array.from({ length: 2000 }, () => generateReference());
+  for (const r of refs) assert.match(r, /^FB-\d{6}-[2-9A-HJKMNP-Z]{5}$/);
+  assert.ok(new Set(refs).size >= 1995);
+});
+
+test('a reference collision is retried, never surfaced to the customer', async () => {
+  const env = makeEnv();
+  const first = await submit(env, validBody());
+  const realRandom = crypto.getRandomValues.bind(crypto);
+  let forced = 0;
+  // Force the next reference to collide with the existing one once.
+  const suffix = first.data.reference.slice(-5);
+  const ALPH = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+  crypto.getRandomValues = arr => {
+    if (arr.length === 5 && forced === 0) { forced++; for (let i = 0; i < 5; i++) arr[i] = ALPH.indexOf(suffix[i]); return arr; }
+    return realRandom(arr);
+  };
+  try {
+    const second = await submit(env, validBody({ destination: 'Different Resort' }));
+    assert.equal(second.res.status, 201);
+    assert.notEqual(second.data.reference, first.data.reference);
+    assert.equal(forced, 1, 'collision was actually forced');
+  } finally {
+    crypto.getRandomValues = realRandom;
+  }
 });
 
 test('no WhatsApp link when the operations number is not configured (truthful pending state)', async () => {
@@ -123,12 +149,17 @@ test('concurrent double submit of one session stores one row', async () => {
   assert.equal(new Set(results.map(r => r.data.reference)).size, 1);
 });
 
-test('same person, same journey from a new tab within 15 minutes is treated as duplicate', async () => {
-  const env = makeEnv();
+test('same journey from a new tab: no second row, and nothing of the original is disclosed', async () => {
+  const env = makeEnv({ OPS_WHATSAPP_NUMBER: '6790000000' });
   const a = await submit(env, validBody());
-  const b = await submit(env, validBody({ pickup: 'nadi international airport' }));
+  const b = await submit(env, validBody({ pickup: 'nadi international airport', customer_name: 'Someone Else' }));
+  assert.equal(b.res.status, 200);
   assert.equal(b.data.duplicate, true);
-  assert.equal(b.data.reference, a.data.reference);
+  assert.equal(b.data.status, 'already_received');
+  assert.equal(b.data.reference, null);
+  assert.equal(b.data.handover_token, null);
+  assert.ok(!decodeURIComponent(b.data.whatsapp_url).includes('Test Traveller'), 'stored name not disclosed');
+  assert.ok(!JSON.stringify(b.data).includes(a.data.reference), 'original reference not disclosed');
   assert.equal(count(env), 1);
 });
 
@@ -256,6 +287,11 @@ test('admin endpoints fail closed when ADMIN_PASSWORD is not configured', async 
 });
 
 // ── Admin queue and guardrails ───────────────────────────────────────────────
+// Confirmation needs operator acceptance and a suitability check.
+const CONFIRM = { operator_accepted: true, suitability_checked: true };
+// A trip can only be completed on/after its travel date: move it to today.
+const travelToday = (env, ref) => env.DB.raw.prepare("UPDATE transport_bookings SET travel_date = date('now', '+12 hours') WHERE reference = ?").run(ref);
+
 // Sends the booking's current version unless the test supplies one.
 async function update(env, body) {
   const version = body.expected_version ?? env.DB.raw.prepare('SELECT version FROM transport_bookings WHERE reference = ?').get(body.reference)?.version ?? 0;
@@ -285,7 +321,10 @@ test('status guardrails: fare before quote/confirm, provider before confirm, rev
   assert.equal((await update(env, { reference: ref, status: 'quote_supplied' })).data.field, 'approved_fare_fjd');
   assert.equal((await update(env, { reference: ref, status: 'quote_supplied', approved_fare_fjd: 185 })).res.status, 200);
   assert.equal((await update(env, { reference: ref, status: 'confirmed' })).data.field, 'assigned_provider');
-  assert.equal((await update(env, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji' })).res.status, 200);
+  assert.equal((await update(env, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji' })).data.field, 'operator_accepted');
+  assert.equal((await update(env, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', ...CONFIRM })).res.status, 200);
+  assert.equal((await update(env, { reference: ref, status: 'completed' })).res.status, 409, 'not before the travel date');
+  travelToday(env, ref);
   assert.equal((await update(env, { reference: ref, status: 'completed' })).res.status, 200);
   assert.equal((await update(env, { reference: ref, status: 'paid' })).data.field, 'platform_revenue_fjd');
   assert.equal((await update(env, { reference: ref, status: 'paid', platform_revenue_fjd: 25 })).res.status, 200);
@@ -312,11 +351,13 @@ test('stats: conversion, revenue (paid only), unmet demand, test/duplicate exclu
   const env = makeEnv();
   const refs = [];
   for (let i = 0; i < 6; i++) refs.push((await submit(env, validBody({ travel_time: `0${i}:15` }))).data.reference);
-  for (const st of ['quote_supplied', 'confirmed', 'completed', 'paid']) {
-    await update(env, { reference: refs[0], status: st, approved_fare_fjd: 200, assigned_provider: 'tourist-transport-fiji', platform_revenue_fjd: 30 });
-  }
+  travelToday(env, refs[0]);
+  await update(env, { reference: refs[0], status: 'quote_supplied', approved_fare_fjd: 200 });
+  await update(env, { reference: refs[0], status: 'confirmed', assigned_provider: 'tourist-transport-fiji', ...CONFIRM });
+  await update(env, { reference: refs[0], status: 'completed' });
+  await update(env, { reference: refs[0], status: 'paid', platform_revenue_fjd: 30 });
   await update(env, { reference: refs[1], status: 'quote_supplied', approved_fare_fjd: 150 });
-  await update(env, { reference: refs[1], status: 'confirmed', assigned_provider: 'accessible-fiji-rosie' });
+  await update(env, { reference: refs[1], status: 'confirmed', assigned_provider: 'accessible-fiji-rosie', ...CONFIRM });
   await update(env, { reference: refs[2], status: 'cancelled', cancel_reason: 'no_suitable_vehicle' });
   await update(env, { reference: refs[3], status: 'cancelled', cancel_reason: 'test' });
   await update(env, { reference: refs[4], status: 'cancelled', cancel_reason: 'duplicate' });
@@ -403,7 +444,7 @@ test('distinct journeys are never merged: destination, return leg, party size', 
   assert.equal(new Set([a, b, c, d, e].map(r => r.data.reference)).size, 5);
   const retry = await submit(env, validBody({ ...base, destination: 'outrigger fiji beach resort' }));
   assert.equal(retry.data.duplicate, true, 'exact retry of journey b is still caught');
-  assert.equal(retry.data.reference, b.data.reference);
+  assert.equal(retry.data.reference, null, 'other-session retry learns nothing');
   assert.equal(count(env), 5);
 });
 
@@ -414,8 +455,8 @@ test('concurrent conflicting staff edits: exactly one wins, the other gets 409',
   await update(env, { reference: ref, status: 'quote_supplied', approved_fare_fjd: 180 });
   const v = env.DB.raw.prepare('SELECT version FROM transport_bookings WHERE reference = ?').get(ref).version;
   const [x, y] = await Promise.all([
-    update(env, { reference: ref, expected_version: v, status: 'confirmed', assigned_provider: 'tourist-transport-fiji' }),
-    update(env, { reference: ref, expected_version: v, status: 'confirmed', assigned_provider: 'accessible-fiji-rosie' }),
+    update(env, { reference: ref, expected_version: v, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', ...CONFIRM }),
+    update(env, { reference: ref, expected_version: v, status: 'confirmed', assigned_provider: 'accessible-fiji-rosie', ...CONFIRM }),
   ]);
   assert.deepEqual([x.res.status, y.res.status].sort(), [200, 409]);
   const row = env.DB.raw.prepare('SELECT assigned_provider, version FROM transport_bookings WHERE reference = ?').get(ref);

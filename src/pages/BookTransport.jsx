@@ -121,11 +121,21 @@ export default function BookTransport() {
         </section>
         <div style={s.container}>
           <div style={s.doneCard} role="status">
-            <p style={s.refLabel}>Your booking reference</p>
-            <p style={s.ref}>{result.reference}</p>
+            {result.reference ? (
+              <>
+                <p style={s.refLabel}>Your booking reference</p>
+                <p style={s.ref}>{result.reference}</p>
+              </>
+            ) : (
+              <p style={s.doneText}>
+                <strong>We already have this request.</strong> The same journey was sent from your WhatsApp number a few
+                minutes ago, so we have not created a second one. Your reference is on that earlier confirmation, and our
+                team will contact you on WhatsApp or email.
+              </p>
+            )}
             <p style={s.doneText}>
               Our Fiji team will check which vehicle suits your mobility needs, contact the operator, and come back
-              to you on WhatsApp or email with availability and a price. Please keep this reference.
+              to you on WhatsApp or email with availability and a price.{result.reference ? ' Please keep this reference.' : ''}
             </p>
             {result.whatsapp_url ? (
               <>
@@ -309,7 +319,7 @@ export default function BookTransport() {
               </span>
             </label>
             <p style={s.small} id="privacy-note">
-              Your details are only used to arrange this trip. Our team shares your journey and mobility needs with the
+              FijiBoundless is an independent booking and enquiry service. Listed transport providers are independent businesses; no affiliation or guaranteed fulfilment is implied. A preferred provider is a request only — our team confirms the operator's acceptance and vehicle suitability before any booking is confirmed. Your details are only used to arrange this trip. Our team shares your journey and mobility needs with the
               operator it contacts, never your email. To have your details deleted, <Link to="/contact" style={s.link}>contact us</Link> with
               your booking reference.
             </p>

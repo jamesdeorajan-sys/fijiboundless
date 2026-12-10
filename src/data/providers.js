@@ -266,8 +266,10 @@ export const REGIONS = {
   unknown: 'Area not published',
 }
 
+// A preferred-operator request is offered only where accessible equipment is
+// documented; others get a general enquiry (staff still confirm every booking).
 export function isBookableProviderId(id) {
-  return PUBLIC_PROVIDERS.some(p => p.id === id)
+  return PUBLIC_PROVIDERS.some(p => p.id === id && p.accessType !== 'unknown')
 }
 
 export function providerName(id) {

@@ -76,6 +76,10 @@ export default function AccessibleTransport() {
 
         <BookingCTA heading="Ready to request a vehicle?" />
 
+        <p style={{ ...s.note, borderTop: '1px solid #E2D8C3', paddingTop: 12 }} id="independence-disclosure">
+          FijiBoundless is an independent booking and enquiry service. Listed transport providers are independent businesses; no affiliation or guaranteed fulfilment is implied. A preferred provider is a request only — our team confirms the operator's acceptance and vehicle suitability before any booking is confirmed.
+        </p>
+
         <p style={s.note}>
           Run an accessible vehicle in Fiji and not listed? <Link to="/partner" style={s.link}>Tell us about it</Link>.
         </p>

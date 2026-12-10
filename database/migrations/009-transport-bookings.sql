@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS transport_bookings (
   reference            TEXT    NOT NULL UNIQUE,          -- e.g. FB-261210-7K3QX
   idempotency_key      TEXT    NOT NULL UNIQUE,          -- one per form session; blocks double submits
   handover_token       TEXT    NOT NULL,                 -- lets the customer's browser record the WhatsApp handover
+  journey_fingerprint  TEXT    NOT NULL,                 -- SHA-256 of the normalised journey; atomic duplicate guard
 
   -- Journey
   pickup               TEXT    NOT NULL,
@@ -54,6 +55,9 @@ CREATE TABLE IF NOT EXISTS transport_bookings (
   approved_fare_fjd    REAL    CHECK(approved_fare_fjd IS NULL OR approved_fare_fjd >= 0),
   platform_revenue_fjd REAL    CHECK(platform_revenue_fjd IS NULL OR platform_revenue_fjd >= 0),
   ops_notes            TEXT,
+  operator_accepted    INTEGER NOT NULL DEFAULT 0,          -- staff recorded the operator accepted this booking
+  suitability_checked  INTEGER NOT NULL DEFAULT 0,          -- staff checked chair weight/width against the vehicle
+  paid_at              TEXT,                                -- when status became 'paid' (revenue reporting date)
 
   whatsapp_opened_at   TEXT,
   version              INTEGER NOT NULL DEFAULT 0,          -- optimistic concurrency for staff edits
@@ -64,7 +68,8 @@ CREATE TABLE IF NOT EXISTS transport_bookings (
 
 CREATE INDEX IF NOT EXISTS idx_tb_status_created ON transport_bookings(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tb_created        ON transport_bookings(created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_tb_dedupe         ON transport_bookings(whatsapp, travel_date, travel_time, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tb_dedupe         ON transport_bookings(journey_fingerprint, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tb_paid           ON transport_bookings(paid_at) WHERE paid_at IS NOT NULL;
 
 -- Append-only history of every status / field change made by the ops team.
 CREATE TABLE IF NOT EXISTS transport_booking_events (

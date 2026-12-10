@@ -80,7 +80,9 @@ for (const { label, opts } of viewports) {
   ok(`${label}: sticky request button only on phones/tablets`, (await sticky.isVisible()) === (label !== 'desktop'));
   const overflowTransport = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok(`${label}: transport page has no horizontal scroll`, overflowTransport <= 0, `overflow ${overflowTransport}px`);
-  ok(`${label}: every operator card states no partnership`, (await page.locator('article', { hasText: 'no commercial agreement' }).count()) === 4);
+  ok(`${label}: every operator card says the booking team confirms suitability, availability and price`, (await page.locator('.prov-card', { hasText: 'will confirm vehicle suitability, availability and pricing' }).count()) === 4);
+  ok(`${label}: site-level independence disclosure present`, await page.locator('#independence-disclosure').isVisible());
+  ok(`${label}: unconfirmed operator offers a general enquiry, not a preferred booking`, await page.locator('.prov-card', { hasText: 'Ability Fiji' }).getByRole('link', { name: /general transport enquiry/ }).isVisible());
   await page.screenshot({ path: `${SHOTS}/${label}-transport.png`, fullPage: true });
   await axe(page, `${label} /accessible-transport`);
   await page.getByRole('link', { name: 'Request transport, preferring Tourist Transport Fiji (TTF)' }).click();
@@ -110,7 +112,8 @@ for (const { label, opts } of viewports) {
   await page.getByLabel('Must stay in wheelchair (lift or ramp vehicle)').check();
   await page.getByLabel('Other accessibility needs').fill('Power chair approx 140 kg, 64 cm wide');
   await page.getByLabel('Full name *').fill('E2E Test Traveller');
-  await page.getByLabel('WhatsApp number *').fill(`+61 4${String(Date.now()).slice(-8)}`);
+  const waNumber = `+61 4${String(Date.now()).slice(-8)}`;
+  await page.getByLabel('WhatsApp number *').fill(waNumber);
   await page.getByLabel('Email *').fill(`e2e+${tag}@example.com`);
   await page.getByRole('checkbox').check();
   await page.screenshot({ path: `${SHOTS}/${label}-form-filled.png`, fullPage: true });
@@ -134,6 +137,35 @@ for (const { label, opts } of viewports) {
   const row = list.bookings[0];
   ok(`${label}: saved before WhatsApp, status new, no price`, row && row.status === 'new' && row.approved_fare_fjd === null && row.whatsapp_opened_at === null);
   ok(`${label}: preferred provider + source recorded`, row?.preferred_provider === 'tourist-transport-fiji' && row?.source_path === '/accessible-transport');
+
+  // Same journey from a second, separate browser session: no second row, and
+  // nothing of the first booking is shown.
+  {
+    const other = await browser.newContext(opts);
+    const op = await other.newPage();
+    await op.goto(BASE + '/book-transport', { waitUntil: 'networkidle' });
+    await op.getByLabel('Pickup *').fill('Nadi International Airport');
+    await op.getByLabel('Destination *').fill(`Sheraton Fiji Denarau (${tag})`);
+    await op.getByLabel('Date *', { exact: true }).fill(future(14));
+    await op.getByLabel('Pickup time (Fiji time) *').fill('15:20');
+    await op.getByLabel('Return', { exact: true }).check();
+    await op.getByLabel('Return date *').fill(future(21));
+    await op.getByLabel('Return pickup time *').fill('09:30');
+    await op.getByLabel('Passengers (including wheelchair users) *').selectOption('3');
+    await op.getByLabel('Power wheelchair').check();
+    await op.getByLabel('Must stay in wheelchair (lift or ramp vehicle)').check();
+    await op.getByLabel('Full name *').fill('Different Person');
+    await op.getByLabel('WhatsApp number *').fill(waNumber);
+    await op.getByLabel('Email *').fill(`other+${tag}@example.com`);
+    await op.getByRole('checkbox').check();
+    await op.getByRole('button', { name: 'Send request' }).click();
+    await op.getByRole('heading', { name: 'Request received' }).waitFor();
+    const text = await op.locator('main').textContent();
+    ok(`${label}: second session sees "already have this request" and no reference`, /already have this request/i.test(text) && !text.includes(ref) && !/FB-\d{6}-/.test(text));
+    await other.close();
+    const after2 = await adminGet(`/api/admin/bookings?q=${encodeURIComponent(waNumber.replace(/\D/g, ''))}`);
+    ok(`${label}: still exactly one stored request for that journey`, after2.bookings.length === 1, `${after2.bookings.length}`);
+  }
 
   // WhatsApp handover
   const wa = page.getByRole('link', { name: 'Continue on WhatsApp' });
@@ -171,6 +203,11 @@ for (const { label, opts } of viewports) {
   if (!(await c2.getByLabel('Status').isVisible().catch(() => false))) await c2.getByRole('button', { name: 'Update' }).click();
   await c2.getByLabel('Status').selectOption('confirmed');
   await c2.getByLabel('Assigned provider').fill('tourist-transport-fiji');
+  await c2.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForTimeout(700);
+  ok(`${label}: admin cannot confirm before operator acceptance + suitability check`, /operator accepted/i.test(await c2.getByRole('status').textContent()));
+  await c2.getByLabel(/Operator accepted this booking/).check();
+  await c2.getByLabel(/Vehicle suitability checked/).check();
   await c2.getByLabel('Operational notes').fill('E2E: lift capacity confirmed by phone');
   await c2.getByRole('button', { name: 'Save changes' }).click();
   await page.waitForTimeout(900);

@@ -268,7 +268,10 @@ async function findByIdempotencyKey(env, key) {
   return env.DB.prepare('SELECT * FROM transport_bookings WHERE idempotency_key = ?').bind(key).first();
 }
 
-function publicResult(env, row, duplicate) {
+// Owner response: only the browser session that created the booking (it holds
+// the idempotency key) ever receives the reference, handover token or a
+// WhatsApp link built from the stored booking.
+function ownerResult(env, row, duplicate) {
   return {
     reference: row.reference,
     handover_token: row.handover_token,
@@ -278,75 +281,100 @@ function publicResult(env, row, duplicate) {
   };
 }
 
+// Non-owner response: the same journey was already received from this WhatsApp
+// number in another session. Nothing stored is disclosed — no reference, token
+// or stored name; the WhatsApp link uses only what this submitter typed.
+function alreadyReceivedResult(env, input) {
+  return {
+    reference: null,
+    handover_token: null,
+    whatsapp_url: buildWhatsAppUrl(env, { ...input, reference: '(already received)' }),
+    duplicate: true,
+    status: 'already_received',
+  };
+}
+
+// Stable fingerprint of one journey from one person. Two requests with the same
+// fingerprint inside the dedupe window are the same request.
+export async function journeyFingerprint(input) {
+  const norm = v => (v == null ? '' : String(v).trim().toLowerCase().replace(/\s+/g, ' '));
+  const parts = [input.whatsapp, input.pickup, input.destination, input.travel_date, input.travel_time,
+    input.trip_type, input.return_date, input.return_time, input.passengers, input.wheelchair_type].map(norm);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('\u001f')));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+const RECENT_SAME_JOURNEY = `SELECT 1 FROM transport_bookings
+   WHERE journey_fingerprint = ? AND status != 'cancelled' AND created_at > datetime('now', ?)`;
+
 // ── Create ───────────────────────────────────────────────────────────────────
 // Durable save first; the WhatsApp link is only returned after the row exists.
 export async function createBooking(env, request, body, { nowMs = Date.now(), rateLimit } = {}) {
   assertWritableEnvironment(env);
   const input = validateBookingInput(body, nowMs);
+  const fingerprint = await journeyFingerprint(input);
+  const dedupeWindow = `-${DEDUPE_WINDOW_MINUTES} minutes`;
 
   // 1. Same form session submitted again (double click, retry, back button).
   const sameSession = await findByIdempotencyKey(env, input.idempotency_key);
-  if (sameSession) return { status: 200, body: publicResult(env, sameSession, true) };
+  if (sameSession) return { status: 200, body: ownerResult(env, sameSession, true) };
 
-  // 2. Exact retry of the same journey from a new tab or refreshed form. Every
-  //    journey field must match, so distinct destinations, return legs or
-  //    party sizes are always stored as separate requests.
-  const recent = await env.DB.prepare(
-    `SELECT * FROM transport_bookings
-      WHERE whatsapp = ? AND travel_date = ? AND travel_time = ?
-        AND lower(pickup) = lower(?) AND lower(destination) = lower(?)
-        AND trip_type = ? AND IFNULL(return_date, '') = ? AND IFNULL(return_time, '') = ?
-        AND passengers = ? AND wheelchair_type = ?
-        AND status != 'cancelled'
-        AND created_at > datetime('now', ?)
-      ORDER BY id DESC LIMIT 1`
-  ).bind(input.whatsapp, input.travel_date, input.travel_time, input.pickup, input.destination,
-    input.trip_type, input.return_date || '', input.return_time || '', input.passengers, input.wheelchair_type,
-    `-${DEDUPE_WINDOW_MINUTES} minutes`).first();
-  if (recent) return { status: 200, body: publicResult(env, recent, true) };
+  // 2. Cheap pre-check so honest re-submits from a new tab don't use up the
+  //    rate limit. Not authoritative — the insert below is.
+  if (await env.DB.prepare(RECENT_SAME_JOURNEY).bind(fingerprint, dedupeWindow).first()) {
+    return { status: 200, body: alreadyReceivedResult(env, input) };
+  }
 
-  // 3. Abuse protection (after de-duplication, so honest retries don't count).
+  // 3. Abuse protection.
   if (rateLimit) {
     const { allowed } = await rateLimit(env, request, 'bookings', RATE_LIMIT);
     if (!allowed) throw new BookingError('Too many requests from this connection. Please message us on WhatsApp instead.', 429);
   }
 
+  // 4. Atomic insert. One statement both refuses a second row for this session
+  //    (idempotency key UNIQUE) and for this journey (NOT EXISTS on the
+  //    fingerprint), so simultaneous retries can never create two requests.
+  //    The audit row is written in the same batch, only if the insert applied.
   const handover_token = randomToken();
   for (let attempt = 0; attempt < 4; attempt++) {
     const reference = generateReference(nowMs);
+    let results;
     try {
-      const res = await env.DB.prepare(
-        `INSERT INTO transport_bookings (
-           reference, idempotency_key, handover_token,
-           pickup, destination, travel_date, travel_time, trip_type, return_date, return_time, passengers,
-           wheelchair_type, boarding_assistance, accessibility_needs,
-           customer_name, whatsapp, email, notes, preferred_provider, source_path
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(idempotency_key) DO NOTHING`
-      ).bind(
-        reference, input.idempotency_key, handover_token,
-        input.pickup, input.destination, input.travel_date, input.travel_time, input.trip_type,
-        input.return_date, input.return_time, input.passengers,
-        input.wheelchair_type, input.boarding_assistance, input.accessibility_needs,
-        input.customer_name, input.whatsapp, input.email, input.notes, input.preferred_provider, input.source_path,
-      ).run();
-
-      const row = await findByIdempotencyKey(env, input.idempotency_key);
-      if (!row) throw new Error('booking row missing after insert');
-      // changes === 0 means a concurrent submit of the same session won the race.
-      const duplicate = !(res.meta && res.meta.changes > 0) || row.reference !== reference;
-      if (!duplicate) {
-        await env.DB.prepare(
+      results = await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO transport_bookings (
+             reference, idempotency_key, handover_token, journey_fingerprint,
+             pickup, destination, travel_date, travel_time, trip_type, return_date, return_time, passengers,
+             wheelchair_type, boarding_assistance, accessibility_needs,
+             customer_name, whatsapp, email, notes, preferred_provider, source_path
+           )
+           SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+            WHERE NOT EXISTS (${RECENT_SAME_JOURNEY})
+           ON CONFLICT(idempotency_key) DO NOTHING`
+        ).bind(
+          reference, input.idempotency_key, handover_token, fingerprint,
+          input.pickup, input.destination, input.travel_date, input.travel_time, input.trip_type,
+          input.return_date, input.return_time, input.passengers,
+          input.wheelchair_type, input.boarding_assistance, input.accessibility_needs,
+          input.customer_name, input.whatsapp, input.email, input.notes, input.preferred_provider, input.source_path,
+          fingerprint, dedupeWindow,
+        ),
+        env.DB.prepare(
           `INSERT INTO transport_booking_events (booking_id, from_status, to_status, changed_by, detail)
-           VALUES (?, NULL, 'new', 'customer', ?)`
-        ).bind(row.id, JSON.stringify({ source_path: input.source_path, preferred_provider: input.preferred_provider })).run();
-      }
-      return { status: duplicate ? 200 : 201, body: publicResult(env, row, duplicate) };
+           SELECT id, NULL, 'new', 'customer', ? FROM transport_bookings
+            WHERE idempotency_key = ? AND changes() = 1`
+        ).bind(JSON.stringify({ source_path: input.source_path, preferred_provider: input.preferred_provider }), input.idempotency_key),
+      ]);
     } catch (e) {
       // Reference collision (astronomically rare): try a new reference.
       if (/UNIQUE constraint failed: transport_bookings\.reference/.test(String(e && e.message))) continue;
       throw e;
     }
+    const inserted = results[0].meta && results[0].meta.changes === 1;
+    const own = await findByIdempotencyKey(env, input.idempotency_key);
+    if (inserted && own) return { status: 201, body: ownerResult(env, own, false) };
+    if (own) return { status: 200, body: ownerResult(env, own, true) }; // same session won a race
+    return { status: 200, body: alreadyReceivedResult(env, input) };     // another session holds this journey
   }
   throw new Error('could not allocate a unique booking reference');
 }
@@ -370,7 +398,7 @@ export async function recordHandover(env, body) {
 const ADMIN_COLUMNS = `id, reference, pickup, destination, travel_date, travel_time, trip_type, return_date, return_time,
   passengers, wheelchair_type, boarding_assistance, accessibility_needs, customer_name, whatsapp, email, notes,
   preferred_provider, source_path, status, cancel_reason, assigned_provider, approved_fare_fjd, platform_revenue_fjd,
-  ops_notes, whatsapp_opened_at, version, erased_at, created_at, updated_at`;
+  ops_notes, operator_accepted, suitability_checked, paid_at, whatsapp_opened_at, version, erased_at, created_at, updated_at`;
 
 export async function listBookings(env, { status, limit = 50, offset = 0, q } = {}) {
   const where = [];
@@ -438,6 +466,8 @@ export async function updateBooking(env, body) {
   set('approved_fare_fjd', money(body.approved_fare_fjd, 'approved_fare_fjd'));
   set('platform_revenue_fjd', money(body.platform_revenue_fjd, 'platform_revenue_fjd'));
   if (body.ops_notes !== undefined) set('ops_notes', longText(body.ops_notes, 'ops_notes', 4000));
+  if (body.operator_accepted !== undefined) set('operator_accepted', body.operator_accepted === true ? 1 : 0);
+  if (body.suitability_checked !== undefined) set('suitability_checked', body.suitability_checked === true ? 1 : 0);
 
   // A cancel reason only makes sense on a cancelled booking.
   if (next.status !== 'cancelled' && next.cancel_reason) {
@@ -447,11 +477,26 @@ export async function updateBooking(env, body) {
 
   const needFare = ['quote_supplied', 'confirmed', 'completed', 'paid'];
   const needProvider = ['confirmed', 'completed', 'paid'];
+  // Once confirmed, the operator and the agreed fare are locked: cancel and
+  // re-request instead of silently swapping them under the customer.
+  if (needProvider.includes(row.status)) {
+    for (const f of ['assigned_provider', 'approved_fare_fjd', 'operator_accepted', 'suitability_checked']) {
+      if (f in changed) throw new BookingError(`${f.replace(/_/g, ' ')} is locked after confirmation — cancel the booking to change it`, 409, f);
+    }
+  }
   if (needFare.includes(next.status) && next.approved_fare_fjd == null) {
     throw new BookingError(`Enter the approved fare before marking "${next.status.replace('_', ' ')}"`, 400, 'approved_fare_fjd');
   }
   if (needProvider.includes(next.status) && !next.assigned_provider) {
     throw new BookingError(`Assign a provider before marking "${next.status}"`, 400, 'assigned_provider');
+  }
+  // A preferred provider is only a request. Confirming needs the operator's
+  // acceptance and a vehicle-suitability check recorded by staff.
+  if (needProvider.includes(next.status) && !(next.operator_accepted && next.suitability_checked)) {
+    throw new BookingError('Before confirming, record that the operator accepted this booking and that vehicle suitability (chair weight and width vs lift) was checked', 400, 'operator_accepted');
+  }
+  if (next.status === 'completed' && row.status !== 'completed' && next.travel_date > fijiToday()) {
+    throw new BookingError('A trip cannot be completed before its travel date', 409, 'status');
   }
   if (next.status === 'paid' && next.platform_revenue_fjd == null) {
     throw new BookingError('Enter the actual platform revenue before marking paid', 400, 'platform_revenue_fjd');
@@ -469,10 +514,13 @@ export async function updateBooking(env, body) {
     env.DB.prepare(
       `UPDATE transport_bookings
           SET status = ?, cancel_reason = ?, assigned_provider = ?, approved_fare_fjd = ?,
-              platform_revenue_fjd = ?, ops_notes = ?, version = version + 1, updated_at = datetime('now')
+              platform_revenue_fjd = ?, ops_notes = ?, operator_accepted = ?, suitability_checked = ?,
+              paid_at = CASE WHEN ? = 'paid' AND status != 'paid' THEN datetime('now') ELSE paid_at END,
+              version = version + 1, updated_at = datetime('now')
         WHERE id = ? AND version = ?`
     ).bind(next.status, next.cancel_reason, next.assigned_provider, next.approved_fare_fjd,
-      next.platform_revenue_fjd, next.ops_notes, row.id, expected),
+      next.platform_revenue_fjd, next.ops_notes, next.operator_accepted ? 1 : 0, next.suitability_checked ? 1 : 0,
+      next.status, row.id, expected),
     env.DB.prepare(
       `INSERT INTO transport_booking_events (booking_id, from_status, to_status, changed_by, detail)
        SELECT ?, ?, ?, ?, ? WHERE changes() = 1`
@@ -528,53 +576,73 @@ export async function bookingEvents(env, reference) {
 // Dates are grouped in Fiji time (UTC+12). Conversion excludes test and
 // duplicate cancellations so they don't distort demand.
 export async function bookingStats(env) {
+  // One definition of "real" demand, applied to every metric: test and
+  // duplicate cancellations never count.
+  const real = `NOT (status = 'cancelled' AND IFNULL(cancel_reason, '') IN ('test','duplicate'))`;
   const won = `status IN ('confirmed','completed','paid')`;
-  const real = `NOT (status = 'cancelled' AND cancel_reason IN ('test','duplicate'))`;
   const unmet = `status = 'cancelled' AND cancel_reason IN ('no_suitable_vehicle','no_provider_response')`;
-  const day = `date(created_at, '+12 hours')`;
-  const month = `strftime('%Y-%m', created_at, '+12 hours')`;
+  // Fiji local dates (UTC+12). Requests count on the day received; revenue on the day paid.
+  const reqDay = `date(created_at, '+12 hours')`;
+  const reqMonth = `strftime('%Y-%m', created_at, '+12 hours')`;
+  const paidDay = `date(paid_at, '+12 hours')`;
+  const paidMonth = `strftime('%Y-%m', paid_at, '+12 hours')`;
+  const dayFrom = `date('now', '+12 hours', '-30 days')`;                                // 31 whole Fiji days incl. today
+  const monthFrom = `strftime('%Y-%m', 'now', '+12 hours', 'start of month', '-11 months')`; // 12 whole months incl. this one
 
-  const [totals, response, daily, monthly, byStatus, byMobility, topRoutes] = await Promise.all([
+  const [totals, response, dailyReq, dailyRev, monthlyReq, monthlyRev, byStatus, byMobility, topRoutes] = await Promise.all([
     env.DB.prepare(`SELECT
-        SUM(CASE WHEN ${real} THEN 1 ELSE 0 END) AS requests,
+        COUNT(*) AS requests,
         SUM(CASE WHEN ${won} THEN 1 ELSE 0 END) AS confirmed,
         SUM(CASE WHEN ${unmet} THEN 1 ELSE 0 END) AS unmet_demand,
         SUM(CASE WHEN status = 'new' AND created_at < datetime('now','-48 hours') THEN 1 ELSE 0 END) AS stale_new,
         SUM(CASE WHEN whatsapp_opened_at IS NOT NULL THEN 1 ELSE 0 END) AS whatsapp_opened,
-        ROUND(SUM(CASE WHEN status = 'paid' THEN COALESCE(platform_revenue_fjd,0) ELSE 0 END), 2) AS revenue_fjd,
-        ROUND(SUM(CASE WHEN ${won} THEN COALESCE(approved_fare_fjd,0) ELSE 0 END), 2) AS confirmed_fares_fjd
-      FROM transport_bookings`).first(),
-    env.DB.prepare(`SELECT ROUND(AVG((julianday(first_move) - julianday(b.created_at)) * 24), 1) AS avg_hours, COUNT(*) AS n
+        ROUND(SUM(CASE WHEN status = 'paid' THEN IFNULL(platform_revenue_fjd, 0) ELSE 0 END), 2) AS revenue_fjd,
+        ROUND(SUM(CASE WHEN ${won} THEN IFNULL(approved_fare_fjd, 0) ELSE 0 END), 2) AS confirmed_fares_fjd
+      FROM transport_bookings WHERE ${real}`).first(),
+    env.DB.prepare(`SELECT ROUND(AVG((julianday(e.first_move) - julianday(b.created_at)) * 24), 1) AS avg_hours, COUNT(*) AS n
       FROM transport_bookings b
       JOIN (SELECT booking_id, MIN(created_at) AS first_move FROM transport_booking_events
              WHERE from_status = 'new' AND to_status != 'new' GROUP BY booking_id) e ON e.booking_id = b.id
-      WHERE ${real.replace(/status/g, 'b.status').replace(/cancel_reason/g, 'b.cancel_reason')}`).first(),
-    env.DB.prepare(`SELECT ${day} AS period, COUNT(*) AS requests,
+      WHERE NOT (b.status = 'cancelled' AND IFNULL(b.cancel_reason, '') IN ('test','duplicate'))`).first(),
+    env.DB.prepare(`SELECT ${reqDay} AS period, COUNT(*) AS requests,
         SUM(CASE WHEN ${won} THEN 1 ELSE 0 END) AS confirmed,
-        SUM(CASE WHEN ${unmet} THEN 1 ELSE 0 END) AS unmet_demand,
-        ROUND(SUM(CASE WHEN status = 'paid' THEN COALESCE(platform_revenue_fjd,0) ELSE 0 END), 2) AS revenue_fjd
-      FROM transport_bookings WHERE ${real} AND created_at >= datetime('now','-31 days')
-      GROUP BY period ORDER BY period DESC`).all(),
-    env.DB.prepare(`SELECT ${month} AS period, COUNT(*) AS requests,
+        SUM(CASE WHEN ${unmet} THEN 1 ELSE 0 END) AS unmet_demand
+      FROM transport_bookings WHERE ${real} AND ${reqDay} >= ${dayFrom}
+      GROUP BY period`).all(),
+    env.DB.prepare(`SELECT ${paidDay} AS period, ROUND(SUM(IFNULL(platform_revenue_fjd, 0)), 2) AS revenue_fjd
+      FROM transport_bookings WHERE status = 'paid' AND paid_at IS NOT NULL AND ${paidDay} >= ${dayFrom}
+      GROUP BY period`).all(),
+    env.DB.prepare(`SELECT ${reqMonth} AS period, COUNT(*) AS requests,
         SUM(CASE WHEN ${won} THEN 1 ELSE 0 END) AS confirmed,
-        SUM(CASE WHEN ${unmet} THEN 1 ELSE 0 END) AS unmet_demand,
-        ROUND(SUM(CASE WHEN status = 'paid' THEN COALESCE(platform_revenue_fjd,0) ELSE 0 END), 2) AS revenue_fjd
-      FROM transport_bookings WHERE ${real} AND created_at >= datetime('now','-366 days')
-      GROUP BY period ORDER BY period DESC`).all(),
-    env.DB.prepare(`SELECT status, COUNT(*) AS n FROM transport_bookings GROUP BY status`).all(),
+        SUM(CASE WHEN ${unmet} THEN 1 ELSE 0 END) AS unmet_demand
+      FROM transport_bookings WHERE ${real} AND ${reqMonth} >= ${monthFrom}
+      GROUP BY period`).all(),
+    env.DB.prepare(`SELECT ${paidMonth} AS period, ROUND(SUM(IFNULL(platform_revenue_fjd, 0)), 2) AS revenue_fjd
+      FROM transport_bookings WHERE status = 'paid' AND paid_at IS NOT NULL AND ${paidMonth} >= ${monthFrom}
+      GROUP BY period`).all(),
+    env.DB.prepare(`SELECT status, COUNT(*) AS n FROM transport_bookings WHERE ${real} GROUP BY status`).all(),
     env.DB.prepare(`SELECT wheelchair_type, COUNT(*) AS n FROM transport_bookings WHERE ${real} GROUP BY wheelchair_type ORDER BY n DESC`).all(),
-    env.DB.prepare(`SELECT pickup, destination, COUNT(*) AS n,
+    env.DB.prepare(`SELECT MIN(pickup) AS pickup, MIN(destination) AS destination, COUNT(*) AS n,
         SUM(CASE WHEN ${unmet} THEN 1 ELSE 0 END) AS unmet
       FROM transport_bookings WHERE ${real}
       GROUP BY lower(pickup), lower(destination) ORDER BY n DESC LIMIT 10`).all(),
   ]);
 
+  // Merge request counts (by request date) with revenue (by paid date).
+  const merge = (req, rev) => {
+    const map = new Map();
+    for (const r of req.results || []) map.set(r.period, { period: r.period, requests: r.requests, confirmed: r.confirmed, unmet_demand: r.unmet_demand, revenue_fjd: 0 });
+    for (const r of rev.results || []) {
+      const row = map.get(r.period) || { period: r.period, requests: 0, confirmed: 0, unmet_demand: 0, revenue_fjd: 0 };
+      row.revenue_fjd = r.revenue_fjd; map.set(r.period, row);
+    }
+    return [...map.values()].sort((x, y) => (x.period < y.period ? 1 : -1)).map(r => ({
+      ...r, conversion: r.requests ? Math.round((r.confirmed / r.requests) * 1000) / 10 : 0,
+    }));
+  };
+
   const requests = totals?.requests || 0;
   const confirmed = totals?.confirmed || 0;
-  const withRate = rows => (rows.results || []).map(r => ({
-    ...r, conversion: r.requests ? Math.round((r.confirmed / r.requests) * 1000) / 10 : 0,
-  }));
-
   return {
     totals: {
       requests,
@@ -588,12 +656,13 @@ export async function bookingStats(env) {
       avg_hours_to_first_action: response?.avg_hours ?? null,
       actioned_requests: response?.n || 0,
     },
-    daily: withRate(daily),
-    monthly: withRate(monthly),
+    daily: merge(dailyReq, dailyRev),
+    monthly: merge(monthlyReq, monthlyRev),
     by_status: byStatus.results || [],
     by_mobility: byMobility.results || [],
     top_routes: topRoutes.results || [],
     timezone: 'Fiji (UTC+12)',
+    notes: 'Requests and conversion by date received; revenue by date paid. Test and duplicate cancellations excluded everywhere.',
   };
 }
 

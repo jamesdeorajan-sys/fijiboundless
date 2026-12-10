@@ -80,10 +80,12 @@ ${PUBLIC_PROVIDERS.map(p => `<article>
 <p>Service area: ${esc(p.regions.join(', '))}</p>
 ${p.caveats?.length ? `<ul>${p.caveats.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
 <p>Sources: ${p.sources.map(src => `<a href="${esc(src.url)}" rel="noopener">${esc(src.label)}</a>`).join(', ')}</p>
-<p><a href="/book-transport?provider=${esc(p.id)}">Request this operator</a></p>
+<p>${p.accessType === 'unknown' ? '<a href="/book-transport">Send a general enquiry</a>' : `<a href="/book-transport?provider=${esc(p.id)}">Request this operator</a>`}</p>
+<p>Our Fiji booking team will confirm vehicle suitability, availability and pricing before your booking is confirmed.</p>
 </article>`).join('\n')}
 <h2>Being checked</h2>
 <ul>${PROVIDER_LEADS.map(l => `<li><strong>${esc(l.name)}</strong> (not confirmed accessible): ${esc(l.claim)}</li>`).join('')}</ul>
+<p>FijiBoundless is an independent booking and enquiry service. Listed transport providers are independent businesses; no affiliation or guaranteed fulfilment is implied. A preferred provider is a request only — our team confirms the operator's acceptance and vehicle suitability before any booking is confirmed.</p>
 <h2>Questions</h2>
 ${TRANSPORT_FAQS.map(f => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('\n')}`,
 }))

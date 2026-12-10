@@ -13,7 +13,9 @@ Development scope: **frozen** (CEO, 10 Dec 2026). Changes after `c3eb97b0` are c
 | `bacaaff5` | Preview D1 binding + release docs |
 | `aead55c` | Codex acceptance blockers: exact-retry dedupe, optimistic concurrency + transitions, deterministic verification, privacy erase, response-time metric |
 | `197a744` | Provider directory, mobile conversion, SEO / AI-search readiness |
-| this commit | Release package update (docs only) |
+| `15dad24` | Release package update (docs only) |
+| `f3ce186` | Visual polish (independently accepted visual candidate) |
+| this commit | Final corrective release: the four remaining blockers + CEO copy clarification (7573536319) |
 
 Independent acceptance (Codex) must run on the **final SHA** recorded on Issue #1.
 
@@ -151,13 +153,13 @@ Gate 4 — smoke test on production (no customer messages):
 ## Re-run the tests
 
 ```
-npm ci && npm test                                   # 59 unit/regression/SEO tests, no network
+npm ci && npm test                                   # 77 unit/regression/SEO/blocker tests, no network
 npm run build
 for f in database/schema.sql database/seed.sql database/locations.sql database/northern-expansion.sql database/migrations/0*.sql; do
   npx wrangler d1 execute fijiboundless --local --file="$f"; done
 printf 'ADMIN_PASSWORD=local-e2e-admin\nOPS_WHATSAPP_NUMBER=6790000000\n' > .dev.vars
 npx wrangler pages dev dist --port 8788              # without --d1, so it uses the migrated local DB
-npm i --no-save playwright-core axe-core && node tests/e2e/booking-e2e.mjs   # 190 checks at 320/390/768/1366 px
+npm i --no-save playwright-core axe-core && node tests/e2e/booking-e2e.mjs   # 224 checks at 320/390/768/1366 px
 ```
 The suite allows 6 bookings per hour from one address (the real rate limit). Between repeated runs, clear it locally:
 `npx wrangler d1 execute fijiboundless --local --command "DELETE FROM rate_limit_log"`.
@@ -173,6 +175,33 @@ The suite allows 6 bookings per hour from one address (the real rate limit). Bet
 | Booking privacy | Codex's private finding not received. Own review: added an admin erase of personal details (anonymous totals kept), redacted event details, privacy notice on the form. **Codex to confirm its finding is covered.** | `privacy: erasing personal details` |
 | Trial metrics | Totals verified; added average hours to first staff action | `trial metric` |
 | WhatsApp | Verified privately (above); set as secret | Health check |
+
+## Final corrective release (CEO command 10 Dec 2026, Codex handoff 7582118187)
+
+| Blocker | What changed | Independent tests (`tests/release-blockers.test.mjs`) |
+|---|---|---|
+| 1. Privacy and session ownership | Only the browser session that created a booking (holds its idempotency key) gets its reference, handover token or a WhatsApp link built from it. A matching journey from any other session gets `already_received` with nothing stored disclosed. Previously the duplicate path returned the original booking's reference, token and the customer's name to whoever matched the journey. | A1–A4 |
+| 2. Atomic duplicate prevention | Stored `journey_fingerprint` (SHA-256 of the normalised journey); one `INSERT … SELECT … WHERE NOT EXISTS (same journey in 15 min) ON CONFLICT(idempotency_key) DO NOTHING`, with the audit row in the same D1 batch (`changes() = 1`). | B1, B1b (worst-case race: all 6 sessions pass the pre-check, still 1 row), B2–B4 |
+| 3. Staff confirmation safeguards | Confirming needs "operator accepted" and "vehicle suitability checked" recorded; operator, fare and checks lock after confirmation; no "completed" before the travel date; `paid_at` recorded once; the preferred provider is never auto-assigned. | C1–C4 |
+| 4. Trial reporting accuracy | Test/duplicate cancellations excluded from every metric (WhatsApp-opened, status, mobility, routes included); revenue counted by date paid; daily = 31 whole Fiji days, monthly = 12 whole months. | D1–D3 |
+
+The original private finding was never shared with engineering. Codex to confirm privately that blocker 1 matches it.
+Mutation checks: each new guard removed in turn (atomic NOT EXISTS, owner-only response, pre-check leak, audit `changes()`,
+operator/suitability check, lock, travel-date check, paid-date revenue, tests-in-totals, window off-by-one) → all caught.
+Also fixed: a flaky test that expected zero reference collisions in 2,000 draws (birthday bound ~7%); a forced
+collision is now proven to retry.
+
+Copy (CEO clarification 7573536319): guest-friendly card line; site-level independence disclosure on the transport page,
+booking form and prerendered HTML; unconfirmed-equipment operators (Ability Fiji) get a general enquiry, not a
+preferred-operator request; "only verified" / "real-time / verified on the ground" claims replaced with evidence and
+freshness wording (home hero, meta description, footer, Organization schema).
+
+Preview database: the three booking tables were empty and were dropped and recreated from the final migration 009
+(10 Dec 2026). Live schema compared to a fresh build of the repo migrations: 12 tables, every column, type,
+nullability and default, and 16 indexes identical.
+
+WhatsApp: CloudOps to install encrypted `OPS_WHATSAPP_NUMBER` in Preview only (Codex 7582118187); engineering did not
+write Cloudflare configuration.
 
 ## SEO and AI search: submit only after the approved production release
 

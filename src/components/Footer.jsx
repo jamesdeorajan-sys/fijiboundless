@@ -44,7 +44,7 @@ export default function Footer() {
         </p>
         <div style={s.liveRow}>
           <span style={s.liveDot} />
-          <span style={s.liveText}>Live accessibility data</span>
+          <span style={s.liveText}>Accessibility data with check dates</span>
         </div>
       </div>
     </footer>

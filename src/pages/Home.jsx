@@ -8,7 +8,7 @@ const ORGANIZATION_JSON_LD = {
   '@type': 'Organization',
   name: 'FijiBoundless',
   url: 'https://fijiboundless.com',
-  description: 'Verified accessibility guide to Fiji',
+  description: 'Accessibility guide to Fiji with sourced, dated facility details',
   areaServed: 'Fiji',
 }
 
@@ -70,15 +70,15 @@ export default function Home() {
           <div style={s.heroText}>
             <div style={s.eyebrow}>
               <span style={s.liveDot} />
-              Real-time accessibility data · Verified on the ground
+              Dated accessibility data · Field checks underway
             </div>
             <h1 style={s.heroTitle}>
               Every corner of Fiji,<br />
               <em style={s.heroEm}>open to everyone.</em>
             </h1>
             <p style={s.heroSub}>
-              The only verified accessibility guide to Fiji — from Nadi's airport to Vanua Levu's
-              rugged north. Sensory ratings, door widths, live alerts, and inclusive village stays.
+              An accessibility guide to Fiji with sourced, dated details — from Nadi's airport to Vanua Levu's
+              rugged north. Sensory ratings, door widths, access alerts, and inclusive village stays.
             </p>
 
             {/* Search form */}

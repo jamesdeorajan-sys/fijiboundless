@@ -174,7 +174,7 @@ function BookingStatsPanel({ api, refreshKey }) {
               <p style={s.muted}>{stats.by_mobility.map(m => `${MOBILITY[m.wheelchair_type] || m.wheelchair_type}: ${m.n}`).join(' · ')}</p>
             </>
           )}
-          <p style={{ ...s.muted, marginTop: 10 }}>Days and months are in {stats.timezone}.</p>
+          <p style={{ ...s.muted, marginTop: 10 }}>Days and months are in {stats.timezone}. {stats.notes}</p>
         </>
       )}
     </Panel>
@@ -260,6 +260,8 @@ function BookingCard({ b, api, opsName, onSaved }) {
           approved_fare_fjd: form.approved_fare_fjd === '' ? null : form.approved_fare_fjd,
           platform_revenue_fjd: form.platform_revenue_fjd === '' ? null : form.platform_revenue_fjd,
           ops_notes: form.ops_notes,
+          operator_accepted: form.operator_accepted,
+          suitability_checked: form.suitability_checked,
           changed_by: opsName || undefined,
         },
       })
@@ -323,6 +325,9 @@ function BookingCard({ b, api, opsName, onSaved }) {
         {b.approved_fare_fjd != null && <> · Fare FJ${fmt(b.approved_fare_fjd)}</>}
         {b.platform_revenue_fjd != null && <> · Revenue FJ${fmt(b.platform_revenue_fjd)}</>}
         {b.cancel_reason && <> · Cancelled: {b.cancel_reason.replace(/_/g, ' ')}</>}
+        {b.operator_accepted ? ' · Operator accepted' : ''}
+        {b.suitability_checked ? ' · Suitability checked' : ''}
+        {b.paid_at && <> · Paid {b.paid_at} UTC</>}
       </p>
 
       {b.erased_at ? (
@@ -367,6 +372,22 @@ function BookingCard({ b, api, opsName, onSaved }) {
                 value={form.platform_revenue_fjd} onChange={e => set('platform_revenue_fjd', e.target.value)} />
             </div>
           </div>
+          <fieldset style={s.checks}>
+            <legend style={s.label}>Before confirming (required)</legend>
+            <label style={s.checkRow}>
+              <input type="checkbox" checked={form.operator_accepted} onChange={e => set('operator_accepted', e.target.checked)}
+                disabled={['confirmed', 'completed', 'paid'].includes(b.status)} style={s.checkbox} />
+              Operator accepted this booking (not just the customer's preference)
+            </label>
+            <label style={s.checkRow}>
+              <input type="checkbox" checked={form.suitability_checked} onChange={e => set('suitability_checked', e.target.checked)}
+                disabled={['confirmed', 'completed', 'paid'].includes(b.status)} style={s.checkbox} />
+              Vehicle suitability checked (chair weight and width against the lift or ramp)
+            </label>
+            {['confirmed', 'completed', 'paid'].includes(b.status) && (
+              <p style={s.small}>Operator, fare and checks are locked after confirmation. Cancel the booking to change them.</p>
+            )}
+          </fieldset>
           <div style={s.field}>
             <label style={s.label} htmlFor={`on-${id}`}>Operational notes</label>
             <textarea id={`on-${id}`} style={{ ...s.input, minHeight: 70 }} maxLength={4000}
@@ -409,6 +430,8 @@ function editable(b) {
     approved_fare_fjd: b.approved_fare_fjd ?? '',
     platform_revenue_fjd: b.platform_revenue_fjd ?? '',
     ops_notes: b.ops_notes || '',
+    operator_accepted: Boolean(b.operator_accepted),
+    suitability_checked: Boolean(b.suitability_checked),
   }
 }
 
@@ -557,6 +580,9 @@ const s = {
   label: { fontSize: '0.84rem', fontWeight: 700, color: '#1A1208' },
   input: { width: '100%', minHeight: 42, padding: '8px 10px', fontSize: '0.95rem', border: '1px solid #D4C9B0', borderRadius: 8, fontFamily: 'inherit', background: '#fff' },
   history: { paddingLeft: 18, fontSize: '0.82rem', color: '#4A3F2F' },
+  checks: { border: '1px solid #EDE5D0', borderRadius: 8, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6 },
+  checkRow: { display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: '0.88rem', color: '#1A1208', minHeight: 32 },
+  checkbox: { width: 20, height: 20, marginTop: 1, flexShrink: 0 },
   eraseBox: { borderTop: '1px solid #EDE5D0', paddingTop: 10 },
   eraseSummary: { cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700, color: '#8B1A1A', minHeight: 32 },
   dangerBtn: { padding: '10px 16px', minHeight: 42, border: 'none', borderRadius: 8, background: '#8B1A1A', color: '#fff', fontWeight: 700 },
