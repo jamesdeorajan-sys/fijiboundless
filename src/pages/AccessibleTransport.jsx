@@ -30,6 +30,14 @@ export default function AccessibleTransport() {
       </section>
 
       <div style={s.container}>
+        <section aria-labelledby="prov-title" style={s.section}>
+          <h2 id="prov-title" style={s.h2}>Accessible transport operators</h2>
+          <p style={s.note}>
+            Independent operators with sourced details. Open “Specs and sources” for lift limits and evidence. Reviewed {TRANSPORT_PAGE.reviewed}.
+          </p>
+          <ProviderCards from="/accessible-transport" filters />
+        </section>
+
         <section aria-labelledby="how-title" style={s.section}>
           <h2 id="how-title" style={s.h2}>How it works</h2>
           <ol style={s.steps}>
@@ -40,16 +48,6 @@ export default function AccessibleTransport() {
               </li>
             ))}
           </ol>
-        </section>
-
-        <section aria-labelledby="prov-title" style={s.section}>
-          <h2 id="prov-title" style={s.h2}>Accessible transport operators</h2>
-          <p style={s.note}>
-            Each fact shows where it came from: <strong>public sources</strong>, <strong>confirmed by the operator</strong>,
-            or <strong>inspected by our field team</strong>. Listings are independent operators, not FijiBoundless
-            partners. Last reviewed {TRANSPORT_PAGE.reviewed}.
-          </p>
-          <ProviderCards from="/accessible-transport" filters />
         </section>
 
         <section aria-labelledby="leads-title" style={s.section}>
@@ -92,21 +90,21 @@ export default function AccessibleTransport() {
 }
 
 const s = {
-  hero: { background: 'linear-gradient(135deg, #0D2B3E 0%, #0A3D50 60%, #0D4A3A 100%)', padding: '40px 20px 40px' },
-  heroInner: { maxWidth: 900, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'flex-start' },
+  hero: { background: 'linear-gradient(135deg, #0D2B3E 0%, #0A3D50 60%, #0D4A3A 100%)', padding: '26px 18px 26px' },
+  heroInner: { maxWidth: 1100, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' },
   crumbs: { color: '#D8E8DE', fontSize: '0.88rem' },
   crumbLink: { color: '#A8D5BA', textDecoration: 'underline' },
   h1: { fontFamily: "'Playfair Display', serif", fontSize: 'clamp(1.7rem, 5vw, 2.7rem)', fontWeight: 900, color: '#FDFAF5', lineHeight: 1.15 },
-  sub: { color: '#D8E8DE', fontSize: '1.02rem', lineHeight: 1.65, maxWidth: 680 },
-  container: { maxWidth: 1100, margin: '0 auto', padding: '36px 16px 96px' },
-  section: { marginBottom: 44 },
-  h2: { fontFamily: "'Playfair Display', serif", fontSize: '1.5rem', color: '#0D2B3E', marginBottom: 14 },
+  sub: { color: '#D8E8DE', fontSize: '0.98rem', lineHeight: 1.55, maxWidth: 680 },
+  container: { maxWidth: 1100, margin: '0 auto', padding: '22px 16px 80px' },
+  section: { marginBottom: 28 },
+  h2: { fontFamily: "'Playfair Display', serif", fontSize: '1.35rem', color: '#0D2B3E', marginBottom: 8 },
   steps: { listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14, padding: 0 },
-  step: { display: 'flex', gap: 14, background: '#F5EDD6', borderRadius: 12, padding: '16px 14px' },
+  step: { display: 'flex', gap: 12, background: '#F5EDD6', borderRadius: 12, padding: '12px 12px' },
   stepN: { flexShrink: 0, width: 36, height: 36, borderRadius: '50%', background: '#0D2B3E', color: '#A8D5BA', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 },
   stepT: { fontSize: '1.05rem', color: '#0D2B3E', marginBottom: 4 },
-  stepD: { fontSize: '0.92rem', color: '#4A3F2F', lineHeight: 1.55 },
-  note: { fontSize: '0.92rem', color: '#4A3F2F', lineHeight: 1.6, marginBottom: 16 },
+  stepD: { fontSize: '0.88rem', color: '#4A3F2F', lineHeight: 1.45 },
+  note: { fontSize: '0.88rem', color: '#4A3F2F', lineHeight: 1.5, marginBottom: 12 },
   faq: { borderBottom: '1px solid #D4C9B0', padding: '4px 0' },
   faqQ: { cursor: 'pointer', fontWeight: 700, color: '#0D2B3E', fontSize: '1rem', minHeight: 44, display: 'flex', alignItems: 'center' },
   faqA: { fontSize: '0.95rem', color: '#1A1208', lineHeight: 1.65, padding: '0 0 12px' },

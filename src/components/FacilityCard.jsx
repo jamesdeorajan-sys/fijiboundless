@@ -6,10 +6,10 @@ const CATEGORY_ICONS = {
   hotel:      '🏨',
   restaurant: '🍽️',
   beach:      '🏖️',
-  transport:  '🚐',
+  transport:  '♿',
   attraction: '🎯',
   village:    '🏘️',
-  ferry:      '⛵',
+  ferry:      '⚓',
 }
 
 const SEVERITY_COLORS = { low: '#C08A1A', medium: '#E65100', high: '#B71C1C', critical: '#7A0000' }
@@ -20,7 +20,7 @@ const FEATURE_ICONS = [
   { key: 'hoisting_equipment',        label: 'Hoist available',     icon: '🔧' },
   { key: 'beach_wheelchair_available',label: 'Beach wheelchair',    icon: '🏖️' },
   { key: 'all_terrain_wheelchair',    label: 'All-terrain chair',   icon: '🗺️' },
-  { key: 'boat_accessible',           label: 'Boat accessible',     icon: '⛵' },
+  { key: 'boat_accessible',           label: 'Boat accessible',     icon: '⚓' },
   { key: 'hearing_loop',              label: 'Hearing loop',        icon: '👂' },
   { key: 'sensory_friendly_rating',   label: 'Sensory friendly',    icon: '🧠', threshold: 3 },
 ]

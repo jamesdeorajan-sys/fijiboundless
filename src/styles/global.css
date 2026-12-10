@@ -266,3 +266,8 @@ img { display: block; max-width: 100%; }
     background: #B83E26; color: #FDFAF5; font-weight: 700; font-size: 1rem;
   }
 }
+
+/* Provider directory: 3 cards on desktop, 2 on tablet, 1 full-width on phones. */
+.prov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+@media (max-width: 1023px) { .prov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 639px)  { .prov-grid { grid-template-columns: 1fr; gap: 12px; } }

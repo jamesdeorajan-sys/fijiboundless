@@ -16,9 +16,9 @@ const CATEGORIES = [
   { value: 'toilet',     label: 'Accessible Toilets', icon: '🚻' },
   { value: 'hotel',      label: 'Hotels & Resorts',   icon: '🏨' },
   { value: 'beach',      label: 'Beaches',            icon: '🏖️' },
-  { value: 'transport',  label: 'Transport',          icon: '🚐' },
+  { value: 'transport',  label: 'Transport',          icon: '♿' },
   { value: 'village',    label: 'Village Stays',      icon: '🏘️' },
-  { value: 'ferry',      label: 'Ferry Access',       icon: '⛵' },
+  { value: 'ferry',      label: 'Ferry Access',       icon: '⚓' },
 ]
 
 const DIVISIONS = ['Western', 'Central', 'Northern', 'Eastern']
@@ -130,12 +130,11 @@ export default function Home() {
       <section style={s.section} aria-labelledby="home-transport-title">
         <div style={s.container}>
           <h2 id="home-transport-title" style={s.sectionTitle}>Wheelchair-accessible transport</h2>
-          <p style={{ maxWidth: 680, color: '#4A3F2F', lineHeight: 1.65, marginBottom: 22 }}>
-            Getting from the airport is the hardest part of an accessible Fiji trip. Compare the operators with
-            lift-equipped vehicles, then send one request — our Fiji team matches a vehicle to your chair and confirms the price.
+          <p style={{ maxWidth: 680, color: '#4A3F2F', lineHeight: 1.55, marginBottom: 14 }}>
+            Compare operators with lift-equipped vehicles, then send one request. Our Fiji team matches a vehicle to your chair and confirms the price.
           </p>
-          <ProviderCards compact from="/" />
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 22 }}>
+          <ProviderCards from="/" />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 16 }}>
             <Link to="/book-transport?from=%2F" style={{ padding: '13px 24px', minHeight: 44, background: '#B83E26', color: '#FDFAF5', borderRadius: 8, fontWeight: 700 }}>
               Request accessible transport
             </Link>

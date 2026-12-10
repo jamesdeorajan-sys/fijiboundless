@@ -82,3 +82,13 @@ test('wrangler.toml: production binding unchanged, preview bound to the isolated
   assert.match(preview, /PREVIEW_DB_ISOLATED = "true"/);
   assert.match(preview, /ENVIRONMENT = "preview"/);
 });
+
+test('no vehicle emojis anywhere in the site source', async () => {
+  const { readdirSync, statSync } = await import('node:fs');
+  const walk = d => readdirSync(d).flatMap(f => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? walk(p) : [p]; });
+  const vehicle = /[\u{1F680}-\u{1F6A4}\u{1F6B2}\u{1F6E9}-\u{1F6EC}\u{1F6F3}-\u{1F6FC}\u{26F4}\u{26F5}\u{2708}]/u;
+  for (const f of [...walk('src'), 'index.html', 'scripts/prerender.mjs']) {
+    if (!/\.(jsx?|mjs|html|css)$/.test(f)) continue;
+    assert.doesNotMatch(readFileSync(f, 'utf8'), vehicle, f);
+  }
+});

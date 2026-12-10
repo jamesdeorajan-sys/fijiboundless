@@ -40,6 +40,7 @@ export const PROVIDERS_LAST_REVIEWED = '2026-12-10'
 export const PROVIDERS = [
   {
     id: 'tourist-transport-fiji',
+    tagline: 'Lift-equipped transfers from Nadi Airport to Denarau and the Coral Coast.',
     name: 'Tourist Transport Fiji (TTF)',
     aliases: ['Airport Shuttle Fiji'],
     listing: 'directory',
@@ -75,6 +76,7 @@ export const PROVIDERS = [
   },
   {
     id: 'accessible-fiji-rosie',
+    tagline: '300 kg wheelchair lift, airport and resort transfers, accessible tours.',
     name: 'Accessible Fiji (Rosie Travel Group)',
     listing: 'directory',
     status: 'active_public',
@@ -107,6 +109,7 @@ export const PROVIDERS = [
   },
   {
     id: 'care-mobility-fiji',
+    tagline: 'Wheelchair-accessible rides and companion drivers around Suva and Nausori.',
     name: 'Care Mobility',
     listing: 'directory',
     status: 'active_public',
@@ -139,6 +142,7 @@ export const PROVIDERS = [
   },
   {
     id: 'ability-fiji',
+    tagline: 'New accessible vehicle (Nov 2026); equipment and area still being confirmed.',
     name: 'Ability Fiji',
     listing: 'directory',
     status: 'identified_unconfirmed',

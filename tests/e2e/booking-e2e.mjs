@@ -67,8 +67,15 @@ for (const { label, opts } of viewports) {
   await page.getByRole('button', { name: 'Suva & Central' }).click();
   ok(`${label}: area filter narrows to Suva operators`, (await page.locator('article').count()) === 1 && await page.getByRole('heading', { name: 'Care Mobility' }).isVisible());
   await page.getByRole('button', { name: 'All areas' }).click();
-  const cols = await page.evaluate(() => new Set([...document.querySelectorAll('article')].map(a => Math.round(a.getBoundingClientRect().left))).size);
-  if (label === 'phone320' || label === 'mobile') ok(`${label}: operator cards are a single column`, cols === 1, `${cols} column(s)`);
+  const cols = await page.evaluate(() => new Set([...document.querySelectorAll('.prov-card')].map(a => Math.round(a.getBoundingClientRect().left))).size);
+  const wantCols = { desktop: 3, tablet768: 2, phone320: 1, mobile: 1 }[label];
+  ok(`${label}: operator cards in ${wantCols} column(s)`, cols === wantCols, `${cols} column(s)`);
+  const firstBtn = page.locator('.prov-card').first().getByRole('link', { name: /Request transport, preferring/ });
+  ok(`${label}: booking button visible without expanding details`, await firstBtn.isVisible());
+  const emoji = await page.evaluate(() => /[\u{1F680}-\u{1F6A4}\u{1F6F3}-\u{1F6FC}\u{26F4}\u{26F5}]/u.test(document.body.innerText));
+  ok(`${label}: no vehicle emoji on the page`, !emoji);
+  const noPhotoPlaceholder = await page.evaluate(() => !document.body.innerText.includes('photo pending'));
+  ok(`${label}: text-only cards, no fake photo placeholder`, noPhotoPlaceholder);
   const sticky = page.locator('.bk-sticky-cta');
   ok(`${label}: sticky request button only on phones/tablets`, (await sticky.isVisible()) === (label !== 'desktop'));
   const overflowTransport = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
