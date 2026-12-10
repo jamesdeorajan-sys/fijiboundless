@@ -288,7 +288,8 @@ for (const { label, opts } of viewports) {
   }
   const guideText = await (await page.goto(BASE + '/guides/fiji-accessible-transport', { waitUntil: 'networkidle' }), page.locator('main').textContent());
   ok(`${label}: transport guide no longer claims one vehicle`, !/only wheelchair-lift vehicle/i.test(guideText) && /BraunAbility/.test(guideText));
-  ok(`${label}: guide carries booking CTA`, await page.getByRole('link', { name: 'Request transport' }).isVisible());
+  ok(`${label}: guide carries booking CTA`, await page.getByRole('link', { name: /Request accessible transport/ }).first().isVisible()
+    && (await page.locator('[data-cta]').count()) >= 3);
   const fac = await (await fetch(BASE + '/api/facilities/110')).json();
   const f110 = fac.facility || fac;
   ok(`${label}: facility 110 API serves corrected research note`, /no longer the only wheelchair-lift vehicle/i.test(f110.verification_notes || '') && f110.verification_status === 'needs_update');
@@ -299,6 +300,55 @@ for (const { label, opts } of viewports) {
   ok(`${label}: no JavaScript errors`, jsErrors.length === 0, jsErrors.slice(0, 3).join(' | '));
   const unexpected = badResponses.filter(r => r !== '400 POST /api/admin/bookings' && r !== '409 POST /api/admin/bookings' && r !== '400 POST /api/bookings');
   ok(`${label}: no unexpected failed requests (only deliberate guardrail 400/409)`, unexpected.length === 0, [...new Set(badResponses)].join(', '));
+  // Growth follow-up: priority guide → contextual hero button → booking carries page, placement and entry channel.
+  {
+    const gctx = await browser.newContext(opts); // fresh session = fresh first-touch
+    const gp = await gctx.newPage();
+    let posted = null;
+    await gp.route('**/api/bookings', async r => {
+      if (r.request().method() === 'POST') { posted = JSON.parse(r.request().postData() || '{}'); return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'e2e stub: not saved' }) }); }
+      return r.continue();
+    });
+    await gp.goto(BASE + '/guides/fiji-airways-accessibility?utm_source=e2e_growth', { waitUntil: 'networkidle' });
+    const hero = gp.locator('[data-cta="hero"]');
+    const box = await hero.boundingBox();
+    const vh = gp.viewportSize().height;
+    ok(`${label}: airways guide shows its contextual booking button above the fold`, !!box && box.y + box.height <= vh && /Request an airport transfer/.test(await hero.textContent()), JSON.stringify(box));
+    ok(`${label}: airways guide has contextual intro and end prompts`,
+      (await gp.locator('[data-cta="intro"]').getByText('Landing at Nadi with a wheelchair?').count()) === 1 && (await gp.locator('[data-cta="end"]').count()) === 1);
+    await hero.click();
+    await gp.waitForURL(/\/book-transport\?/);
+    const u = new URL(gp.url());
+    ok(`${label}: guide button carries page + placement`, u.searchParams.get('from') === '/guides/fiji-airways-accessibility' && u.searchParams.get('cta') === 'hero', gp.url());
+    await gp.getByLabel('Pickup *').fill('Nadi International Airport');
+    await gp.getByLabel('Destination *').fill('Growth check hotel');
+    await gp.getByLabel('Date *', { exact: true }).fill(future(30));
+    await gp.getByLabel('Pickup time (Fiji time) *').fill('11:00');
+    await gp.getByLabel('Power wheelchair').check();
+    await gp.getByLabel('Some help getting in and out').check();
+    await gp.getByLabel('Full name *').fill('E2E Growth Check');
+    await gp.getByLabel('WhatsApp number *').fill('+679 000 0099');
+    await gp.getByLabel('Email *').fill('growth@example.invalid');
+    await gp.getByRole('checkbox').check();
+    await gp.getByRole('button', { name: 'Send request' }).click();
+    await gp.waitForTimeout(600);
+    ok(`${label}: booking request carries source page, placement and first-touch channel`,
+      posted?.source_path === '/guides/fiji-airways-accessibility' && posted?.cta === 'hero'
+      && posted?.entry_channel === 'utm:e2e_growth' && posted?.entry_path === '/guides/fiji-airways-accessibility', JSON.stringify({ s: posted?.source_path, c: posted?.cta, ch: posted?.entry_channel, p: posted?.entry_path }));
+    // Every priority guide: buttons present, no sideways scroll, and an accessibility scan of THAT page once its
+    // facility cards have loaded (reduced motion so the scan sees the settled page, not a fade-in frame).
+    await gp.emulateMedia({ reducedMotion: 'reduce' });
+    for (const slug of ['fiji-airways-accessibility', 'fiji-accessible-transport', 'nadi-airport-accessibility', 'accessible-hotels-denarau', 'fiji-cruise-ship-accessibility']) {
+      await gp.goto(BASE + `/guides/${slug}`, { waitUntil: 'networkidle' });
+      await gp.locator('.skeleton').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+      const ov = await gp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      ok(`${label}: /guides/${slug} has hero + end booking buttons, no horizontal scroll`,
+        (await gp.locator('[data-cta="hero"]').count()) === 1 && (await gp.locator('[data-cta="end"]').count()) === 1 && ov <= 0, `overflow ${ov}`);
+      await axe(gp, `${label} /guides/${slug}`);
+    }
+    await gctx.close();
+  }
+
   await ctx.close();
 }
 await browser.close();

@@ -127,7 +127,9 @@ for (const g of GUIDES) {
     body: `${navLinks}
 <h1>${esc(g.h1)}</h1>
 ${(g.intro || []).map(p => `<p>${esc(p)}</p>`).join('\n')}
-${g.slug === 'fiji-accessible-transport' ? '<p><a href="/book-transport?from=/guides/fiji-accessible-transport">Request accessible transport</a></p>' : ''}
+${g.transportCta
+  ? `<p><strong>${esc(g.transportCta.heading)}</strong> ${esc(g.transportCta.text)} <a href="/book-transport?from=/guides/${esc(g.slug)}">${esc(g.transportCta.button)}</a></p>`
+  : ''}
 ${g.faqs?.length ? `<h2>Frequently asked questions</h2>\n${g.faqs.map(f => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('\n')}` : ''}`,
   }))
 }

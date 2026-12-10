@@ -100,7 +100,7 @@ const s = {
     padding: '5px 10px',
     marginBottom: 12,
     fontSize: '0.78rem',
-    color: '#E65100',
+    color: '#B04500', // WCAG AA 5.2:1 on #FFF3E0 (was #E65100, 3.45:1)
     fontWeight: 600,
     display: 'flex', alignItems: 'center', gap: 6,
   },

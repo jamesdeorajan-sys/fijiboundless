@@ -39,7 +39,9 @@ export const GUIDES = [
   {
     slug: 'nadi-airport-accessibility',
     title: 'Nadi International Airport Accessibility Guide | FijiBoundless',
-    description: 'Everything wheelchair users need to know about Nadi International Airport: accessible toilets, terminal layout, parking, and getting to your hotel.',
+    description: "Nadi International Airport for wheelchair users: accessible toilets, terminal layout, parking — and how to request an accessible transfer to your hotel.",
+    transportCta: { heading: "Need an accessible ride from Nadi Airport?", text: "Request a wheelchair-accessible transfer from the terminal to your hotel or resort. Our Fiji team checks which vehicle fits, confirms availability and the price with you, then books it. No online payment.", button: "Request an airport transfer" },
+    lastUpdated: '2026-12-11',
     h1: 'Nadi International Airport Accessibility Guide',
     intro: [
       "Nadi International Airport's Terminal 1 handles the large majority of Fiji's international arrivals, and structurally it's one of the more manageable airports in the Pacific for wheelchair users: the terminal is essentially single-level, with ramped kerbside access at both departures and arrivals, so there are no internal stairs to navigate between check-in, security, and the gates.",
@@ -72,7 +74,9 @@ export const GUIDES = [
   {
     slug: 'accessible-hotels-denarau',
     title: 'Wheelchair Accessible Hotels on Denarau Island, Fiji | FijiBoundless',
-    description: 'Compare verified accessible hotels on Denarau Island — door widths, pool hoists, and roll-in showers at Sheraton, Hilton, Westin, Radisson and more.',
+    description: "Accessible hotels on Denarau Island compared — door widths, pool hoists and roll-in showers at Sheraton, Hilton, Westin, Radisson — plus accessible transfers.",
+    transportCta: { heading: "Getting to your Denarau hotel?", text: "Request a wheelchair-accessible transfer between Nadi Airport and Denarau Island. Our Fiji team checks which vehicle fits, confirms availability and the price with you, then books it. No online payment.", button: "Request a Denarau transfer" },
+    lastUpdated: '2026-12-11',
     h1: 'Wheelchair Accessible Hotels on Denarau Island',
     intro: [
       "Denarau Island is Fiji's main resort strip, and it's also the most consistently accessible base in the country: the island is compact and largely flat, with a free shuttle bus looping between resorts and Port Denarau Marina, which removes a lot of the unpredictability that comes with getting around elsewhere in Fiji.",
@@ -337,9 +341,10 @@ export const GUIDES = [
   {
     slug: 'fiji-accessible-transport',
     title: 'Accessible Transport in Fiji: The Complete 2026 Guide | FijiBoundless',
-    description: 'Everything on accessible transport in Fiji — the operators running wheelchair-lift vehicles, airport assistance, ferry realities, and what to pre-book before you land.',
+    description: "Accessible transport in Fiji: the operators running wheelchair-lift vehicles, airport assistance, ferry realities — and one short form to request your transfer.",
+    transportCta: { heading: "Ready to arrange accessible transport?", text: "Tell us your journey and mobility needs once. Our Fiji team matches a suitable wheelchair-accessible vehicle, confirms availability and the price with you, then books it. No online payment.", button: "Request accessible transport" },
     h1: 'Accessible Transport in Fiji: The Complete 2026 Guide',
-    lastUpdated: '2026-12-10',
+    lastUpdated: '2026-12-11',
     intro: [
       "Ground transport is the single biggest planning gap for wheelchair users visiting Fiji. The picture has improved: earlier research (including our own) described a single wheelchair-lift vehicle in the country, but that is no longer accurate. Tourist Transport Fiji (TTF) lists a vehicle with a BraunAbility platform lift (published limit 330 kg for chair plus person, up to eight passengers), and Accessible Fiji — the accessible-travel arm of Rosie Travel Group — publishes two lift-equipped electric LDV MIFA 9 vans, alongside Rosie Holidays' wider fleet of mobility-assistance vehicles.",
       "In Suva, Care Mobility launched in December 2026 with two wheelchair-accessible vehicles serving the Suva–Nasinu–Nausori corridor. That is still a small number of vehicles for the whole country, concentrated around Nadi and Suva, so pre-book rather than expecting one on arrival. Standard taxis and most resort shuttles are not wheelchair accessible. If you are not sure which operator suits your chair, you can send one request through our accessible transport booking form and our Fiji team will check vehicle fit and price with the operators for you.",
@@ -475,7 +480,9 @@ export const GUIDES = [
   {
     slug: 'fiji-airways-accessibility',
     title: 'Fiji Airways Accessibility Guide 2026 | FijiBoundless',
-    description: 'Flying Fiji Airways with a disability — wheelchair assistance booking, aisle chairs, seating requests, mobility equipment, and service animals.',
+    description: "Flying Fiji Airways with a disability: wheelchair assistance, aisle chairs, seating and mobility equipment — plus an accessible transfer from Nadi Airport.",
+    transportCta: { heading: "Landing at Nadi with a wheelchair?", text: "Request a wheelchair-accessible transfer from Nadi Airport to your hotel. Our Fiji team checks which vehicle fits your chair, confirms availability and the price with you, then books it. No online payment.", button: "Request an airport transfer" },
+    lastUpdated: '2026-12-11',
     h1: 'Fiji Airways Accessibility Guide',
     intro: [
       "Fiji Airways is the national carrier and the airline most travellers use to reach Nadi, whether flying in from Los Angeles, Sydney, Auckland, or connecting onward to Suva, Savusavu, or Taveuni. Requesting wheelchair assistance is done through the airline directly rather than through any third party — at booking, through the \"special assistance\" option in manage-my-booking, or by phone. The general rule across most airlines including Fiji Airways is to request at least 48 hours before departure, though earlier is always safer for anything beyond basic assistance.",
@@ -508,7 +515,9 @@ export const GUIDES = [
   {
     slug: 'fiji-cruise-ship-accessibility',
     title: 'Cruise Ship Accessibility in Fiji: Port & Tender Guide 2026 | FijiBoundless',
-    description: 'Which Fiji cruise ports allow direct ship-to-shore access and which require a tender boat — the single biggest accessibility factor for cruise passengers.',
+    description: "Which Fiji cruise ports allow direct ship-to-shore access and which need a tender boat — and how to request wheelchair-accessible transport ashore.",
+    transportCta: { heading: "Going ashore at Lautoka or Suva?", text: "Where your ship berths at a wharf, request wheelchair-accessible transport for your day ashore. Our Fiji team checks availability and which vehicle fits, and confirms the price with you first. No online payment.", button: "Request transport ashore" },
+    lastUpdated: '2026-12-11',
     h1: 'Cruise Ship Accessibility in Fiji: Port & Tender Guide',
     intro: [
       "The single biggest accessibility factor for a Fiji cruise call isn't the destination itself — it's whether the ship can dock directly at a wharf or has to anchor offshore and ferry passengers in on tender boats. Deep-water ports like Suva and Lautoka allow direct berth alongside a wharf, meaning passengers can walk or wheel straight off the ship onto solid ground — by far the more manageable option for wheelchair users and anyone with limited mobility.",

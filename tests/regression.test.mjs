@@ -34,7 +34,11 @@ test('sitemap keeps every previous URL and adds the transport pages', async () =
   assert.ok(locs.includes('https://fijiboundless.com/accessible-transport'));
   assert.ok(locs.includes('https://fijiboundless.com/book-transport'));
   assert.ok(!locs.some(l => l.includes('/admin')), 'admin never in sitemap');
-  assert.match(xml, /fiji-accessible-transport<\/loc>\s*<lastmod>2026-12-10<\/lastmod>/);
+  // The five priority guides changed on 2026-12-11 (growth follow-up); others keep the honest default date.
+  for (const slug of ['fiji-accessible-transport', 'fiji-airways-accessibility', 'nadi-airport-accessibility', 'accessible-hotels-denarau', 'fiji-cruise-ship-accessibility']) {
+    assert.match(xml, new RegExp(`${slug}</loc>\\s*<lastmod>2026-12-11</lastmod>`), slug);
+  }
+  assert.match(xml, /fiji-ferry-accessibility<\/loc>\s*<lastmod>2026-07-10<\/lastmod>|<lastmod>2026-07-10<\/lastmod>/);
 });
 
 test('outdated "only one wheelchair-lift vehicle" claim is gone from site content', () => {
@@ -50,7 +54,22 @@ test('other guides are byte-for-byte unchanged', () => {
   const before = baseFile('src/data/guides.js');
   const now = readFileSync('src/data/guides.js', 'utf8');
   const strip = s => { const a = s.indexOf("slug: 'fiji-accessible-transport'"); const b = s.indexOf('searchLink', a); return s.slice(0, a) + s.slice(b); };
-  assert.equal(strip(now), strip(before));
+  // Growth follow-up (CEO SEO direction, 11 Dec): the five priority guides may
+  // change ONLY their meta description and gain a transportCta. Titles, H1s,
+  // slugs (URLs), intros, FAQs and every other guide stay byte-identical.
+  const PRIORITY = ['fiji-airways-accessibility', 'fiji-accessible-transport', 'nadi-airport-accessibility', 'accessible-hotels-denarau', 'fiji-cruise-ship-accessibility'];
+  const growthOnly = s => {
+    let out = strip(s);
+    for (const slug of PRIORITY) {
+      const i = out.indexOf(`slug: '${slug}'`);
+      if (i < 0) continue;
+      const end = out.indexOf('intro:', i);
+      const head = out.slice(i, end).split('\n').filter(l => !/^\s*(description|transportCta|lastUpdated):/.test(l)).join('\n');
+      out = out.slice(0, i) + head + out.slice(end);
+    }
+    return out;
+  };
+  assert.equal(growthOnly(now), growthOnly(before));
 });
 
 test('shared helpers and cron worker untouched (middleware/robots: see seo.test.mjs)', () => {

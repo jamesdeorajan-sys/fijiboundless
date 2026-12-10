@@ -232,6 +232,21 @@ export function validateBookingInput(body, nowMs = Date.now()) {
     notes: longText(body.notes, 'notes', 1000),
     preferred_provider,
     source_path,
+    ...attributionFields(body),
+  };
+}
+
+// Booking attribution (growth reporting). Optional and never blocks a booking:
+// anything not matching these exact shapes is dropped. Channel values mirror
+// src/lib/attribution.js (categories or a sanitised host, never a full URL).
+export const ENTRY_CHANNEL_RE = /^(direct|internal|google|bing|other_search|ai_assistant|social|fijidash|vakaviti|utm:[a-z0-9._-]{1,40}|referral:[a-z0-9._-]{1,50})$/;
+const ENTRY_PATH_RE = /^\/[A-Za-z0-9\-/._]{0,119}$/;
+const CTA_RE = /^[a-z_]{1,20}$/;
+export function attributionFields(body) {
+  return {
+    entry_channel: typeof body.entry_channel === 'string' && ENTRY_CHANNEL_RE.test(body.entry_channel) ? body.entry_channel : null,
+    entry_path: typeof body.entry_path === 'string' && ENTRY_PATH_RE.test(body.entry_path) ? body.entry_path : null,
+    cta: typeof body.cta === 'string' && CTA_RE.test(body.cta) ? body.cta : null,
   };
 }
 
@@ -366,7 +381,10 @@ export async function createBooking(env, request, body, { nowMs = Date.now(), ra
           `INSERT INTO transport_booking_events (booking_id, from_status, to_status, changed_by, detail)
            SELECT id, NULL, 'new', 'customer', ? FROM transport_bookings
             WHERE idempotency_key = ? AND changes() = 1`
-        ).bind(JSON.stringify({ source_path: input.source_path, preferred_provider: input.preferred_provider }), input.idempotency_key),
+        ).bind(JSON.stringify({
+          source_path: input.source_path, preferred_provider: input.preferred_provider,
+          entry_channel: input.entry_channel, entry_path: input.entry_path, cta: input.cta,
+        }), input.idempotency_key),
         // Internal CEO summary alert, queued atomically with the save (applies
         // only when the audit row above did, i.e. a new booking was saved).
         env.DB.prepare(QUEUE_CEO_SUMMARY_SQL).bind(input.idempotency_key),
@@ -628,7 +646,7 @@ export async function bookingStats(env) {
   const dayFrom = `date('now', '+12 hours', '-30 days')`;                                // 31 whole Fiji days incl. today
   const monthFrom = `strftime('%Y-%m', 'now', '+12 hours', 'start of month', '-11 months')`; // 12 whole months incl. this one
 
-  const [totals, response, dailyReq, dailyRev, monthlyReq, monthlyRev, byStatus, byMobility, topRoutes] = await Promise.all([
+  const [totals, response, dailyReq, dailyRev, monthlyReq, monthlyRev, byStatus, byMobility, bySource, byPlacement, topRoutes] = await Promise.all([
     env.DB.prepare(`SELECT
         COUNT(*) AS requests,
         SUM(CASE WHEN ${won} THEN 1 ELSE 0 END) AS confirmed,
@@ -661,6 +679,22 @@ export async function bookingStats(env) {
       GROUP BY period`).all(),
     env.DB.prepare(`SELECT status, COUNT(*) AS n FROM transport_bookings WHERE ${real} GROUP BY status`).all(),
     env.DB.prepare(`SELECT wheelchair_type, COUNT(*) AS n FROM transport_bookings WHERE ${real} GROUP BY wheelchair_type ORDER BY n DESC`).all(),
+    env.DB.prepare(`SELECT COALESCE(t.source_path, '(unknown)') AS page,
+        COALESCE(json_extract(e.detail, '$.entry_channel'), '(not recorded)') AS channel,
+        COUNT(*) AS requests,
+        SUM(CASE WHEN ${won} THEN 1 ELSE 0 END) AS confirmed,
+        SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid,
+        ROUND(SUM(CASE WHEN status = 'paid' THEN IFNULL(platform_revenue_fjd, 0) ELSE 0 END), 2) AS revenue_fjd
+      FROM transport_bookings t
+      LEFT JOIN transport_booking_events e ON e.booking_id = t.id AND e.from_status IS NULL AND e.to_status = 'new'
+      WHERE ${real}
+      GROUP BY page, channel ORDER BY requests DESC, page LIMIT 30`).all(),
+    env.DB.prepare(`SELECT COALESCE(json_extract(e.detail, '$.cta'), '(not recorded)') AS placement, COUNT(*) AS requests,
+        SUM(CASE WHEN ${won} THEN 1 ELSE 0 END) AS confirmed
+      FROM transport_bookings t
+      LEFT JOIN transport_booking_events e ON e.booking_id = t.id AND e.from_status IS NULL AND e.to_status = 'new'
+      WHERE ${real}
+      GROUP BY placement ORDER BY requests DESC`).all(),
     env.DB.prepare(`SELECT MIN(pickup) AS pickup, MIN(destination) AS destination, COUNT(*) AS n,
         SUM(CASE WHEN ${unmet} THEN 1 ELSE 0 END) AS unmet
       FROM transport_bookings WHERE ${real}
@@ -699,9 +733,12 @@ export async function bookingStats(env) {
     monthly: merge(monthlyReq, monthlyRev),
     by_status: byStatus.results || [],
     by_mobility: byMobility.results || [],
+    // Growth reporting: which pages and entry channels produce genuine bookings.
+    by_source: (bySource.results || []).map(r => ({ ...r, conversion: r.requests ? Math.round((r.confirmed / r.requests) * 1000) / 10 : 0 })),
+    by_placement: byPlacement.results || [],
     top_routes: topRoutes.results || [],
     timezone: 'Fiji (UTC+12)',
-    notes: 'Requests and conversion by date received; revenue by date paid. Test and duplicate cancellations excluded everywhere.',
+    notes: 'Requests and conversion by date received; revenue by date paid. Test and duplicate cancellations excluded everywhere. Source = the page whose booking button was used; channel = how the visitor first arrived that browsing session (search engine, referral site, utm tag or direct).',
   };
 }
 

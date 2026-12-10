@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { readEntry } from '../lib/attribution.js'
 import TransferChoice from '../components/TransferChoice'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useSEO } from '../hooks/useSEO.js'
@@ -46,6 +47,7 @@ export default function BookTransport() {
   const [params] = useSearchParams()
   const initialProvider = PUBLIC_PROVIDERS.some(p => p.id === params.get('provider')) ? params.get('provider') : ''
   const from = params.get('from')
+  const entry = readEntry()
 
   useSEO({
     title: 'Book Accessible Transport in Fiji | FijiBoundless',
@@ -85,6 +87,9 @@ export default function BookTransport() {
           passengers: Number(form.passengers),
           idempotency_key: sessionKey,
           source_path: from && from.startsWith('/') ? from : '/book-transport',
+          cta: params.get('cta') || undefined,
+          entry_channel: entry?.channel,
+          entry_path: entry?.path,
         }),
       })
       const data = await res.json().catch(() => ({}))

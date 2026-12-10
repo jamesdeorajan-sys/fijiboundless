@@ -158,6 +158,28 @@ function BookingStatsPanel({ api, refreshKey }) {
             </div>
           )}
 
+          {stats.by_source?.length > 0 && (
+            <>
+              <h3 style={s.h3}>Bookings by source</h3>
+              <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Bookings by source table">
+                <table style={s.table}>
+                  <thead><tr><th style={s.th}>Booking page</th><th style={s.th}>First arrived from</th><th style={s.th}>Requests</th><th style={s.th}>Confirmed</th><th style={s.th}>Conversion</th><th style={s.th}>Paid</th><th style={s.th}>Revenue (FJD)</th></tr></thead>
+                  <tbody>
+                    {stats.by_source.map(r => (
+                      <tr key={`${r.page}|${r.channel}`}>
+                        <td style={s.td}>{r.page}</td><td style={s.td}>{r.channel}</td><td style={s.td}>{r.requests}</td>
+                        <td style={s.td}>{r.confirmed}</td><td style={s.td}>{r.conversion}%</td><td style={s.td}>{r.paid}</td><td style={s.td}>{r.revenue_fjd}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {stats.by_placement?.length > 0 && (
+                <p style={s.muted}>By button position: {stats.by_placement.map(p => `${p.placement}: ${p.requests} requests, ${p.confirmed} confirmed`).join(' · ')}</p>
+              )}
+            </>
+          )}
+
           {stats.top_routes.length > 0 && (
             <>
               <h3 style={s.h3}>Most requested routes</h3>

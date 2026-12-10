@@ -374,6 +374,58 @@ The core booking launch does **not** wait for this.
    request indexing of `/accessible-transport` and `/book-transport`.
 7. **CEO alerts.** Activate with the one step above; the core launch does not wait for it.
 
+## Growth follow-up: guide conversion + attribution (branch `growth/boundless-guide-conversion`)
+
+**Separate from the launch.** This branch is based on the launch candidate `c959929` and changes none of it. Ship it as a
+normal follow-up deploy **after** go-live: merge to `main` after independent review. It needs **no migration and no new
+configuration**.
+
+**Based on** the CEO's Search Console export (3 months: 1,689 impressions, 37 clicks, 55 pages with impressions). The
+five priority guides are fiji-airways-accessibility (513 impressions), fiji-accessible-transport (119),
+fiji-cruise-ship-accessibility (119), nadi-airport-accessibility (109) and accessible-hotels-denarau (107).
+
+**What changed (priority guides only; no new pages, URLs or canonicals):**
+- **Contextual booking prompts.** A button near the top that is visible on phones without scrolling, a contextual box
+  after the introduction, and a closing prompt after the FAQs. Each states the real model: the Fiji team confirms
+  vehicle, availability and price; no online payment.
+- **Meta descriptions.** At most 160 characters, ending with the accessible-transport offer. The Denarau description
+  drops the unverifiable word "verified". **Titles are unchanged** because they already rank.
+- **Prerendered pages** carry a crawlable contextual booking link. Sitemap `lastmod` is 2026-12-11 for these five pages
+  only; the others keep their honest date.
+- **Accessibility fixes found on these pages** (pre-existing contrast failures on shared components, WCAG AA):
+  - the guide search button changed from #E8634A to #B83E26 (contrast 3.2 → 5.4:1)
+  - the "Update Needed" badge changed from #E65100 to #B04500 (3.4 → 5.2:1)
+  - the facility-card alert banner text changed from #E65100 to #B04500 (3.45 → 5.2:1)
+- **Unchanged.** The FijiDash bar and block (`vakaviti-edge`), the transport-page FijiDash distinction, and all guide
+  text, intros and FAQs. A regression guard enforces this byte for byte.
+
+**Attribution (no cookies, no schema change):**
+- **Booking page and placement.** Every booking button sends the page it was on (`source_path`) and its position
+  (`cta` = hero / intro / end).
+- **First arrival.** The first page of each browsing session records how the visitor arrived, as a category only:
+  google, bing, other_search, ai_assistant, social, fijidash, vakaviti, `utm:<source>`, `referral:<host>` or direct.
+  It is stored in sessionStorage and never as a full URL.
+- **Storage.** Both are kept in the booking's first audit event. The server accepts only these exact shapes; anything
+  else is dropped and never blocks a booking.
+
+**Conversion reporting.** Admin → Booking statistics → **Bookings by source** shows booking page × first-arrival
+channel, with requests → confirmed → conversion % → paid → revenue (FJD), plus requests by button position. It applies
+the same "real demand" rule as every other metric, so test and duplicate cancellations never count.
+
+**How to measure.**
+- In Search Console, compare CTR and clicks for the five URLs over the 28 days before and after release.
+- In admin, compare requests and confirmations from `/guides/...` pages by channel.
+- Erasing a booking also removes its attribution.
+
+**Tests.**
+- `tests/growth-attribution.test.mjs` G1–G7 cover channel classification, first-touch capture and blocked storage,
+  server validation, storage, conversion by source with test exclusion, guide content rules and wiring.
+- Browser suite on all four widths: the top button is above the fold and carries page and placement, a tagged landing
+  reaches the booking request, and all five guides have buttons, no horizontal scroll, and pass an axe WCAG 2.1 AA scan
+  of that page once its facility cards have loaded.
+- Mutation checks: attribution not stored → 3 fail; test bookings counted → 1; unvalidated channel → 1; Gemini read as
+  Google → 1; internal referrer → 1.
+
 ## SEO and AI search: submit only after the approved production release
 
 Ready in this candidate: prerendered HTML (title, description, canonical, JSON-LD, visible content) for

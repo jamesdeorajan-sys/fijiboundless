@@ -24,7 +24,7 @@ function freshnessLabel(days) {
 
 const STATUS_CONFIG = {
   verified:     { label: 'Verified Accessible', color: '#1B5E20', icon: '✓' },
-  needs_update: { label: 'Update Needed',        color: '#E65100', icon: '⚠' },
+  needs_update: { label: 'Update Needed',        color: '#B04500', icon: '⚠' }, // WCAG AA 5.2:1 (was #E65100, 3.4:1)
   closed_temp:  { label: 'Temporarily Closed',   color: '#B71C1C', icon: '✕' },
   closed_perm:  { label: 'Permanently Closed',   color: '#4A0E0E', icon: '✕' },
   unverified:   { label: 'Unverified',            color: '#546E7A', icon: '?' },

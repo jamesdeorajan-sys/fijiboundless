@@ -63,6 +63,11 @@ export default function Guide({ slug }) {
         <div style={s.heroInner}>
           <Link to="/guides" style={s.backLink}>← All guides</Link>
           <h1 style={s.h1}>{guide.h1}</h1>
+          {guide.transportCta && (
+            <div style={s.heroCta}>
+              <BookingCTA compact cta="hero" button={guide.transportCta.button} />
+            </div>
+          )}
         </div>
       </section>
 
@@ -71,7 +76,7 @@ export default function Guide({ slug }) {
           {guide.intro.map((p, i) => <p key={i} style={s.introPara}>{p}</p>)}
         </div>
 
-        <BookingCTA />
+        <BookingCTA cta="intro" {...(guide.transportCta || {})} />
 
         <div style={s.searchCta}>
           <Link to={guide.searchLink} style={s.searchCtaBtn}>
@@ -118,6 +123,12 @@ export default function Guide({ slug }) {
             ))}
           </div>
         </section>
+
+        {guide.transportCta && (
+          <div style={s.endCta}>
+            <BookingCTA cta="end" {...guide.transportCta} />
+          </div>
+        )}
       </div>
     </div>
   )
@@ -146,7 +157,7 @@ const s = {
   searchCta: { marginBottom: 44 },
   searchCtaBtn: {
     display: 'inline-block', padding: '12px 26px',
-    background: '#E8634A', color: '#FDFAF5',
+    background: '#B83E26', color: '#FDFAF5', // WCAG AA 5.4:1 (was #E8634A, 3.2:1)
     borderRadius: 8, fontSize: '0.92rem', fontWeight: 700,
   },
 
@@ -164,6 +175,8 @@ const s = {
   emptyNote: { fontSize: '0.88rem', color: '#7A6E60', fontStyle: 'italic' },
 
   faqSection: {},
+  heroCta: { marginTop: 18 },
+  endCta: { marginTop: 40 },
   faqList: { display: 'flex', flexDirection: 'column', gap: 20 },
   faqItem: {
     background: '#F5EDD6', border: '1px solid #D4C9B0', borderRadius: 10, padding: '18px 20px',

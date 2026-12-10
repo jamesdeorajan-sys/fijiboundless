@@ -1,28 +1,34 @@
 import { Link, useLocation } from 'react-router-dom'
 
 // Accessible transport call to action, reused across guides, facility pages
-// and the homepage. Records the originating page so demand can be measured
-// by source in the admin dashboard.
-export default function BookingCTA({ provider, compact = false, heading, text }) {
-  const { pathname } = useLocation()
+// and the homepage. Records the originating page (and, when given, which
+// placement on that page: hero / intro / end) so demand and conversion can be
+// measured by source in the admin dashboard.
+export function bookingHref(pathname, { provider, cta } = {}) {
   const params = new URLSearchParams()
   if (provider) params.set('provider', provider)
   params.set('from', pathname)
-  const href = `/book-transport?${params.toString()}`
+  if (cta) params.set('cta', cta)
+  return `/book-transport?${params.toString()}`
+}
+
+export default function BookingCTA({ provider, compact = false, heading, text, button, cta }) {
+  const { pathname } = useLocation()
+  const href = bookingHref(pathname, { provider, cta })
 
   if (compact) {
-    return <Link to={href} style={s.compactBtn}>Request accessible transport →</Link>
+    return <Link to={href} style={s.compactBtn} data-cta={cta || 'compact'}>{button || 'Request accessible transport'} →</Link>
   }
 
   return (
-    <aside style={s.box} aria-label="Accessible transport booking">
+    <aside style={s.box} aria-label="Accessible transport booking" data-cta={cta || 'box'}>
       <div>
         <h2 style={s.title}>{heading || 'Need a wheelchair-accessible transfer?'}</h2>
         <p style={s.text}>
           {text || 'Tell us your journey and mobility needs once. Our Fiji team checks which vehicle fits, gets you a price and confirms — no payment online.'}
         </p>
       </div>
-      <Link to={href} style={s.btn}>Request transport</Link>
+      <Link to={href} style={s.btn}>{button || 'Request transport'}</Link>
     </aside>
   )
 }
