@@ -4,15 +4,47 @@ Branch: `feature/boundless-central-booking` · Command: VAIOS-BOUNDLESS-001 · G
 Cloudflare account: Helpronline (`595101df…`) · Production D1 `fijiboundless` `2071ab8c-f315-452e-92b3-547f1f1018e8`
 Development scope: **frozen** (CEO, 10 Dec 2026). Changes after `c3eb97b0` are corrections and release config only.
 
-## Candidate commits
+## Candidate commits (all on GitHub, `feature/boundless-central-booking`)
 
-| Commit | What | Status |
-|---|---|---|
-| `c3eb97b0` | Booking system (all six requirements) | Pushed, CEO-approved |
-| `85901e0` | Provider research correction (data and copy only) | Local, awaiting push approval |
-| next | Preview D1 binding in `wrangler.toml` + this document | Local, awaiting push approval |
+| Commit | What |
+|---|---|
+| `c3eb97b0` | Booking system (all six requirements) |
+| `85901e0` | Provider research correction |
+| `bacaaff5` | Preview D1 binding + release docs |
+| `aead55c` | Codex acceptance blockers: exact-retry dedupe, optimistic concurrency + transitions, deterministic verification, privacy erase, response-time metric |
+| `197a744` | Provider directory, mobile conversion, SEO / AI-search readiness |
+| this commit | Release package update (docs only) |
 
-Independent acceptance (Codex) must run on the **final** SHA that will be released.
+Independent acceptance (Codex) must run on the **final SHA** recorded on Issue #1.
+
+## Hosted preview (read-only evidence, 10 Dec 2026)
+
+- Branch preview: https://feature-boundless-central-bo.fijiboundless.pages.dev · commit preview for `197a744`:
+  https://9d380b35.fijiboundless.pages.dev (Pages deployment `9d380b35-6ae8-478b-b337-fdae8616fb1c`). Each later push
+  gets its own commit URL on the GitHub check.
+- Isolation, proven read-only: on the preview, `/api/facilities/110` → 404 and the transport list is empty. Production
+  has facility 110, and the preview database (`fijiboundless-preview`) holds no facility data, so the preview reads the
+  isolated database.
+- Every preview response carries `X-Robots-Tag: noindex, nofollow`; admin endpoints return 401 with `no-store`.
+- Bookings on the preview work, but the WhatsApp button only appears once the secret below is set for Preview.
+
+## Production and rollback deployments (from Cloudflare's GitHub checks)
+
+- Current production: `main` @ `9d598604` → Pages deployment `bb64eb7f-7f00-4aa3-8e43-ef50fa2eb84a`
+  (https://bb64eb7f.fijiboundless.pages.dev). This is the **rollback target** for this release.
+- Previous: `2d70d4d8` → `3c2603a8-ca04-4b6f-8629-fd56a94474b8`.
+- Confirm in Pages → Deployments that `bb64eb7f` is still marked Production before release (a direct upload would not
+  show on GitHub).
+
+## Operations WhatsApp (CEO-approved reuse, verified privately)
+
+- Verified read-only against the live NAT/FijiDash dispatch configuration (`CONCIERGE_WHATSAPP_NUMBER` in
+  `nadi-dispatch-api`, the same number on nadiairporttransfers.com's WhatsApp buttons): **+61 4•• ••• •145**. Nothing
+  in NAT or FijiDash was changed.
+- Not committed (public repo). Set it as an **encrypted secret** named `OPS_WHATSAPP_NUMBER` (digits only, country code
+  first, no `+`) in Pages → fijiboundless → Settings → Variables and Secrets, for **Preview** now and **Production** at
+  release. Or: `npx wrangler pages secret put OPS_WHATSAPP_NUMBER --project-name fijiboundless` (then choose the
+  environment). The health check turns green once it is present.
 
 ## What this release adds
 
@@ -29,19 +61,20 @@ Independent acceptance (Codex) must run on the **final** SHA that will be releas
 Not built, per the brief: provider dashboards, payments, dispatch, fleet tracking, chatbots, new domains or paid infrastructure.
 Not built: automated provider *discovery* (needs an outbound crawler and AI spend — separate decision).
 
-## Provider listings (as of 10 Dec 2026)
+## Provider directory (as of 10 Dec 2026)
 
-| Provider | Public | Status | Evidence |
+| Operator | Shown as | Accessibility type | Evidence |
 |---|---|---|---|
-| Tourist Transport Fiji (TTF) | Yes | Active — Nadi, airport, Denarau, Coral Coast | Public sources |
-| Accessible Fiji (Rosie Travel Group) | Yes | Active — Nadi base | Public sources |
-| Care Mobility | Yes | Active — **Suva–Nasinu–Nausori only**, launched Dec 2026 | Public sources (launch coverage) |
-| Ability Fiji | No | Identified; one vehicle launched Nov 2026; no lift, area or booking details published | Public source; operator confirmation needed |
-| Airport Shuttle Fiji | No | Appears to be a TTF trading name (same address, phone, ttf.com.fj email) | Public sources; operator confirmation needed |
-| Spinal Injury Association, St John's | No | Community / medical services, not tourist transfers | Public sources |
-| Epic Transfers & Tours | No | Third-party "wheelchair accessible" flag only | Too weak to list |
+| Tourist Transport Fiji (TTF) | Directory | Stays seated (lift) | Public. Lift weight **not published**: TTF page and listings differ (250 vs 330 kg). Reconcile privately with TTF. Airport Shuttle Fiji shown as its trading name. |
+| Accessible Fiji (Rosie Travel Group) | Directory | Stays seated (lift) | Official site: 300 kg lift, 820 × 1240 mm platform, 7 + 1 wheelchair |
+| Care Mobility | Directory | Stays seated | Launch coverage; Suva–Nausori only |
+| Ability Fiji | Directory | Unknown | One vehicle reported Nov 2026; equipment and area unknown |
+| Supreme, Pehicle, Epic, Fiji Golf Tours | "Being checked" list, no operator button | Not confirmed | Third-party listing flags or prospect only |
+| Spinal Injury Assoc., St John's | Hidden | — | Community / medical, not tourist transfers |
 
-No listing claims a partnership. No listing shows a photo.
+No listing claims a partnership or availability. **No photos yet**: human-team photos and verification were not found in
+Gmail, Issue #1 or the repo on 10 Dec. Add them through the admin evidence form (below) and engineering will publish
+them as optimised WebP with descriptive alt text and dimensions.
 
 ## Photo permissions — human team workflow
 
@@ -118,20 +151,46 @@ Gate 4 — smoke test on production (no customer messages):
 ## Re-run the tests
 
 ```
-npm ci && npm test                                   # 48 unit/regression tests, no network
+npm ci && npm test                                   # 59 unit/regression/SEO tests, no network
 npm run build
 for f in database/schema.sql database/seed.sql database/locations.sql database/northern-expansion.sql database/migrations/0*.sql; do
   npx wrangler d1 execute fijiboundless --local --file="$f"; done
 printf 'ADMIN_PASSWORD=local-e2e-admin\nOPS_WHATSAPP_NUMBER=6790000000\n' > .dev.vars
 npx wrangler pages dev dist --port 8788              # without --d1, so it uses the migrated local DB
-npm i --no-save playwright-core axe-core && node tests/e2e/booking-e2e.mjs   # 84 desktop + mobile checks
+npm i --no-save playwright-core axe-core && node tests/e2e/booking-e2e.mjs   # 190 checks at 320/390/768/1366 px
 ```
 The suite allows 6 bookings per hour from one address (the real rate limit). Between repeated runs, clear it locally:
 `npx wrangler d1 execute fijiboundless --local --command "DELETE FROM rate_limit_log"`.
 
-## Known gaps (for acceptance to rate; not fixed — scope frozen)
+## Codex HOLD items (report 7568412372): resolution
 
-1. Concurrent staff edits: last save wins (no version check). Identical repeat confirmations are no-ops.
-2. Response time is recorded (event timestamps) but not shown as a metric.
-3. Pre-existing site issues outside scope: low-contrast hero/footer/admin buttons, Google Fonts blocked by the existing CSP,
-   footer link `fjitourismguide.com` may be a typo.
+| Item | Resolution | Test |
+|---|---|---|
+| Distinct destinations merged | Only exact retries of the whole journey are merged | `distinct journeys are never merged` |
+| Conflicting staff reassignments both accepted | Version check inside one transaction; loser gets 409; one audit row | `concurrent conflicting staff edits` (mutation-checked) |
+| Invalid status moves | Transition map; `paid` final, `cancelled` can reopen | `invalid status transitions are refused` |
+| Old facility note served on same-second init | Facility API tie-breaks by id; 010 writes a later timestamp | `clean one-pass init` |
+| Booking privacy | Codex's private finding not received. Own review: added an admin erase of personal details (anonymous totals kept), redacted event details, privacy notice on the form. **Codex to confirm its finding is covered.** | `privacy: erasing personal details` |
+| Trial metrics | Totals verified; added average hours to first staff action | `trial metric` |
+| WhatsApp | Verified privately (above); set as secret | Health check |
+
+## SEO and AI search: submit only after the approved production release
+
+Ready in this candidate: prerendered HTML (title, description, canonical, JSON-LD, visible content) for
+`/accessible-transport`, `/book-transport`, `/guides` and all 14 guides; canonical on every page; noindex on previews,
+`/admin`, `/api/`; robots allows all public content (OAI-SearchBot stated explicitly); sitemap (29 URLs) with real
+lastmod for changed pages.
+
+After release, with verified property access:
+1. Google Search Console (fijiboundless.com): resubmit `https://fijiboundless.com/sitemap.xml`; URL Inspection →
+   Request indexing for `/accessible-transport`, `/book-transport`, `/guides/fiji-accessible-transport`; check the
+   rendered HTML shows the operator list.
+2. Bing Webmaster Tools: resubmit the sitemap; URL Submission for the same three URLs. IndexNow needs a key file at
+   the site root (not added; separate approval).
+3. Do not submit preview URLs. No ranking outcome is guaranteed.
+
+## Known gaps (outside scope)
+
+- Pre-existing: low-contrast hero/footer/admin buttons, Google Fonts blocked by the existing CSP, footer link
+  `fjitourismguide.com` may be a typo.
+- The home page `/` and facility pages are still client-rendered (generic static HTML) to keep the SPA fallback safe.
