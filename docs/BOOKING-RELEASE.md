@@ -15,7 +15,8 @@ Development scope: **frozen** (CEO, 10 Dec 2026). Changes after `c3eb97b0` are c
 | `197a744` | Provider directory, mobile conversion, SEO / AI-search readiness |
 | `15dad24` | Release package update (docs only) |
 | `f3ce186` | Visual polish (independently accepted visual candidate) |
-| this commit | Final corrective release: the four remaining blockers + CEO copy clarification (7573536319) |
+| `7a2c70f` | Final corrective release: the four remaining blockers + CEO copy clarification (7573536319) |
+| this commit | Staff confirmation correction: operator reassignment invalidates the previous operator's checks |
 
 Independent acceptance (Codex) must run on the **final SHA** recorded on Issue #1.
 
@@ -153,13 +154,13 @@ Gate 4 — smoke test on production (no customer messages):
 ## Re-run the tests
 
 ```
-npm ci && npm test                                   # 77 unit/regression/SEO/blocker tests, no network
+npm ci && npm test                                   # 87 unit/regression/SEO/blocker/reassignment tests, no network
 npm run build
 for f in database/schema.sql database/seed.sql database/locations.sql database/northern-expansion.sql database/migrations/0*.sql; do
   npx wrangler d1 execute fijiboundless --local --file="$f"; done
 printf 'ADMIN_PASSWORD=local-e2e-admin\nOPS_WHATSAPP_NUMBER=6790000000\n' > .dev.vars
 npx wrangler pages dev dist --port 8788              # without --d1, so it uses the migrated local DB
-npm i --no-save playwright-core axe-core && node tests/e2e/booking-e2e.mjs   # 224 checks at 320/390/768/1366 px
+npm i --no-save playwright-core axe-core && node tests/e2e/booking-e2e.mjs   # 244 checks at 320/390/768/1366 px
 ```
 The suite allows 6 bookings per hour from one address (the real rate limit). Between repeated runs, clear it locally:
 `npx wrangler d1 execute fijiboundless --local --command "DELETE FROM rate_limit_log"`.
@@ -202,6 +203,34 @@ nullability and default, and 16 indexes identical.
 
 WhatsApp: CloudOps to install encrypted `OPS_WHATSAPP_NUMBER` in Preview only (Codex 7582118187); engineering did not
 write Cloudflare configuration.
+
+## Staff confirmation correction (CEO command 10 Dec 2026)
+
+Defect: changing the assigned operator kept the previous operator's "operator accepted" and "vehicle suitability
+checked" ticks, so a booking could be confirmed with a new operator on the old operator's checks.
+
+- **Server (`updateBooking`).** Any change of operator clears both checks. They are kept only if the same save records
+  them again for the new operator: `checks_for_provider` must equal the new operator. The audit row records
+  `checks_reset: "operator_changed"`. Confirming then needs fresh checks; the error says the operator changed. Checks
+  cannot be recorded with no operator assigned, and removing the operator clears them.
+- **Fare.** When one operator is replaced by another and a fare exists, the save must re-enter a new fare or set
+  `fare_reconfirmed: true`, which is recorded in the audit row. Re-sending the same fare does not count. A first
+  assignment needs no reconfirmation.
+- **Stale edits.** These are rejected by the existing version check (409). A form loaded before a reassignment can
+  neither confirm nor restore the old operator.
+- **Unchanged.** Confirmed bookings stay locked; the lock is now checked before the new rules, so it still answers 409.
+- **Admin screen.** Editing the operator unticks both checks; they come back only if the original operator is put
+  back. A note explains why. A "Fare reconfirmed with the new operator" tick appears when needed, and the checks are
+  disabled while no operator is assigned. Every save sends which operator the checks were made for.
+- **No schema change.** The preview and production databases are untouched.
+
+| Test | What it proves |
+|---|---|
+| `tests/operator-reassignment.test.mjs` R1–R10 | Reassignment clears checks (and is audited); stale ticks or ticks attested for the old operator cannot confirm; fresh checks + reconfirmed fare can; fare must be reconfirmed or re-entered; a stale form is rejected with 409 and changes nothing; concurrent reassign vs confirm cannot both apply; no checks without an operator; unchanged operator keeps its checks; one-save first assignment still works; lock after confirmation still holds |
+| e2e (all four widths) | Ticking X then switching to Y unticks both; explanatory note shown; saving demands fare reconfirmation, then fresh checks; confirmed booking ends with operator Y and acceptance recorded |
+
+Mutation checks: no reset on reassignment → 8 tests fail; stale attestation accepted → 1; fare reconfirmation
+removed → 1. Results: `npm test` 87/87; browser suite 244/244 (pre-existing site-wide contrast findings unchanged).
 
 ## SEO and AI search: submit only after the approved production release
 

@@ -244,6 +244,24 @@ function BookingCard({ b, api, opsName, onSaved }) {
   const [events, setEvents] = useState(null)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
   useEffect(() => { setForm(editable(b)) }, [b])
+  // Checks belong to one operator: changing the operator clears them (they
+  // return only if the original operator is put back) and asks for the fare
+  // to be reconfirmed.
+  const setProvider = v => setForm(f => {
+    const original = editable(b)
+    const same = v.trim() === original.assigned_provider
+    return {
+      ...f,
+      assigned_provider: v,
+      operator_accepted: same ? original.operator_accepted : false,
+      suitability_checked: same ? original.suitability_checked : false,
+      fare_reconfirmed: false,
+    }
+  })
+  const providerChanged = form.assigned_provider.trim() !== (b.assigned_provider || '')
+  const needsFareReconfirm = providerChanged && Boolean(b.assigned_provider) && form.assigned_provider.trim() !== ''
+    && b.approved_fare_fjd != null && String(form.approved_fare_fjd) === String(b.approved_fare_fjd)
+  const noOperator = form.assigned_provider.trim() === ''
 
   async function save(e) {
     e.preventDefault()
@@ -256,12 +274,14 @@ function BookingCard({ b, api, opsName, onSaved }) {
           expected_version: b.version,
           status: form.status,
           cancel_reason: form.status === 'cancelled' ? form.cancel_reason || null : null,
-          assigned_provider: form.assigned_provider,
+          assigned_provider: form.assigned_provider.trim(),
           approved_fare_fjd: form.approved_fare_fjd === '' ? null : form.approved_fare_fjd,
           platform_revenue_fjd: form.platform_revenue_fjd === '' ? null : form.platform_revenue_fjd,
           ops_notes: form.ops_notes,
           operator_accepted: form.operator_accepted,
           suitability_checked: form.suitability_checked,
+          checks_for_provider: form.assigned_provider.trim() || null,
+          fare_reconfirmed: needsFareReconfirm ? form.fare_reconfirmed : undefined,
           changed_by: opsName || undefined,
         },
       })
@@ -359,7 +379,7 @@ function BookingCard({ b, api, opsName, onSaved }) {
             <div style={s.field}>
               <label style={s.label} htmlFor={`ap-${id}`}>Assigned provider</label>
               <input id={`ap-${id}`} style={s.input} list="provider-ids" value={form.assigned_provider}
-                onChange={e => set('assigned_provider', e.target.value)} maxLength={100} />
+                onChange={e => setProvider(e.target.value)} maxLength={100} />
             </div>
             <div style={s.field}>
               <label style={s.label} htmlFor={`af-${id}`}>Approved fare (FJ$)</label>
@@ -376,14 +396,25 @@ function BookingCard({ b, api, opsName, onSaved }) {
             <legend style={s.label}>Before confirming (required)</legend>
             <label style={s.checkRow}>
               <input type="checkbox" checked={form.operator_accepted} onChange={e => set('operator_accepted', e.target.checked)}
-                disabled={['confirmed', 'completed', 'paid'].includes(b.status)} style={s.checkbox} />
+                disabled={noOperator || ['confirmed', 'completed', 'paid'].includes(b.status)} style={s.checkbox} />
               Operator accepted this booking (not just the customer's preference)
             </label>
             <label style={s.checkRow}>
               <input type="checkbox" checked={form.suitability_checked} onChange={e => set('suitability_checked', e.target.checked)}
-                disabled={['confirmed', 'completed', 'paid'].includes(b.status)} style={s.checkbox} />
+                disabled={noOperator || ['confirmed', 'completed', 'paid'].includes(b.status)} style={s.checkbox} />
               Vehicle suitability checked (chair weight and width against the lift or ramp)
             </label>
+            {needsFareReconfirm && (
+              <label style={s.checkRow}>
+                <input type="checkbox" checked={form.fare_reconfirmed} onChange={e => set('fare_reconfirmed', e.target.checked)}
+                  style={s.checkbox} />
+                Fare reconfirmed with the new operator (or enter the new fare above)
+              </label>
+            )}
+            {providerChanged && !noOperator && b.assigned_provider && (
+              <p style={s.small} role="note">Operator changed: the previous operator's acceptance and suitability checks no longer apply. Record them again for the new operator.</p>
+            )}
+            {noOperator && <p style={s.small}>Assign the operator first, then record their acceptance and the suitability check.</p>}
             {['confirmed', 'completed', 'paid'].includes(b.status) && (
               <p style={s.small}>Operator, fare and checks are locked after confirmation. Cancel the booking to change them.</p>
             )}
@@ -432,6 +463,7 @@ function editable(b) {
     ops_notes: b.ops_notes || '',
     operator_accepted: Boolean(b.operator_accepted),
     suitability_checked: Boolean(b.suitability_checked),
+    fare_reconfirmed: false,
   }
 }
 

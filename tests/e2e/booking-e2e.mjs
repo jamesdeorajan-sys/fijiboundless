@@ -206,13 +206,37 @@ for (const { label, opts } of viewports) {
   await c2.getByRole('button', { name: 'Save changes' }).click();
   await page.waitForTimeout(700);
   ok(`${label}: admin cannot confirm before operator acceptance + suitability check`, /operator accepted/i.test(await c2.getByRole('status').textContent()));
+  // Record operator X's acceptance and suitability without confirming yet.
+  await c2.getByLabel('Status').selectOption('quote_supplied');
   await c2.getByLabel(/Operator accepted this booking/).check();
   await c2.getByLabel(/Vehicle suitability checked/).check();
-  await c2.getByLabel('Operational notes').fill('E2E: lift capacity confirmed by phone');
   await c2.getByRole('button', { name: 'Save changes' }).click();
   await page.waitForTimeout(900);
+  const c3 = page.locator('article', { hasText: ref });
+  if (!(await c3.getByLabel('Status').isVisible().catch(() => false))) await c3.getByRole('button', { name: 'Update' }).click();
+  ok(`${label}: operator X's checks saved`, await c3.getByLabel(/Operator accepted this booking/).isChecked());
+  // Reassign to operator Y: X's checks must clear and the fare must be reconfirmed.
+  await c3.getByLabel('Assigned provider').fill('accessible-fiji-rosie');
+  ok(`${label}: changing operator clears acceptance + suitability ticks`,
+    !(await c3.getByLabel(/Operator accepted this booking/).isChecked()) && !(await c3.getByLabel(/Vehicle suitability checked/).isChecked()));
+  ok(`${label}: changing operator explains the checks no longer apply`, await c3.getByText(/previous operator's acceptance and suitability checks no longer apply/).isVisible());
+  await c3.getByLabel('Status').selectOption('confirmed');
+  await c3.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForTimeout(700);
+  ok(`${label}: reassignment requires the fare to be reconfirmed`, /reconfirm the fare/i.test(await c3.getByRole('status').textContent()));
+  await c3.getByLabel(/Fare reconfirmed with the new operator/).check();
+  await c3.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForTimeout(700);
+  ok(`${label}: new operator cannot be confirmed on the old operator's checks`, /operator changed/i.test(await c3.getByRole('status').textContent()));
+  await c3.getByLabel(/Operator accepted this booking/).check();
+  await c3.getByLabel(/Vehicle suitability checked/).check();
+  await c3.getByLabel(/Fare reconfirmed with the new operator/).check();
+  await c3.getByLabel('Operational notes').fill('E2E: lift capacity confirmed by phone');
+  await c3.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForTimeout(900);
   const confirmed = await adminGet(`/api/admin/bookings?q=${ref}`);
-  ok(`${label}: admin confirms with provider + fare`, confirmed.bookings[0]?.status === 'confirmed' && confirmed.bookings[0]?.approved_fare_fjd === 210);
+  ok(`${label}: admin confirms with provider + fare`, confirmed.bookings[0]?.status === 'confirmed' && confirmed.bookings[0]?.approved_fare_fjd === 210
+    && confirmed.bookings[0]?.assigned_provider === 'accessible-fiji-rosie' && confirmed.bookings[0]?.operator_accepted === 1);
   await page.getByRole('heading', { name: /totals, conversion/ }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/${label}-admin.png`, fullPage: false });
   await page.evaluate(() => document.querySelectorAll('section').forEach(sec => { if (/Booking|Bookings|provider evidence/i.test(sec.querySelector('h2')?.textContent || '')) sec.setAttribute('data-new', '1') }));

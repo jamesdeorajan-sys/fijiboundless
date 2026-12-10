@@ -469,12 +469,6 @@ export async function updateBooking(env, body) {
   if (body.operator_accepted !== undefined) set('operator_accepted', body.operator_accepted === true ? 1 : 0);
   if (body.suitability_checked !== undefined) set('suitability_checked', body.suitability_checked === true ? 1 : 0);
 
-  // A cancel reason only makes sense on a cancelled booking.
-  if (next.status !== 'cancelled' && next.cancel_reason) {
-    next.cancel_reason = null;
-    if (row.cancel_reason) changed.cancel_reason = null; else delete changed.cancel_reason;
-  }
-
   const needFare = ['quote_supplied', 'confirmed', 'completed', 'paid'];
   const needProvider = ['confirmed', 'completed', 'paid'];
   // Once confirmed, the operator and the agreed fare are locked: cancel and
@@ -484,6 +478,42 @@ export async function updateBooking(env, body) {
       if (f in changed) throw new BookingError(`${f.replace(/_/g, ' ')} is locked after confirmation — cancel the booking to change it`, 409, f);
     }
   }
+
+  // Acceptance and vehicle suitability belong to one operator. When the
+  // operator changes, the previous operator's checks no longer apply: they
+  // are cleared unless this same request records them afresh for the new
+  // operator (checks_for_provider names the operator they were made for).
+  const providerChanged = 'assigned_provider' in changed;
+  let checksReset = false;
+  if (providerChanged) {
+    const attested = Boolean(next.assigned_provider) && body.checks_for_provider === next.assigned_provider;
+    for (const f of ['operator_accepted', 'suitability_checked']) {
+      const v = attested && body[f] === true ? 1 : 0;
+      if (!v && (row[f] || body[f] === true)) checksReset = true;
+      next[f] = v;
+      if (v !== (row[f] ? 1 : 0)) changed[f] = v; else delete changed[f];
+    }
+    if (checksReset) changed.checks_reset = 'operator_changed';
+  }
+  if ((next.operator_accepted || next.suitability_checked) && !next.assigned_provider) {
+    throw new BookingError('Assign the operator before recording their acceptance or the vehicle suitability check', 400, 'assigned_provider');
+  }
+  // A fare agreed with the previous operator must be reconfirmed with the new
+  // one: re-enter it, or record that it was reconfirmed.
+  if (providerChanged && row.assigned_provider && next.assigned_provider && next.approved_fare_fjd != null
+      && !('approved_fare_fjd' in changed)) {
+    if (body.fare_reconfirmed !== true) {
+      throw new BookingError('The operator changed — reconfirm the fare with the new operator (re-enter it or tick "Fare reconfirmed") before saving', 400, 'approved_fare_fjd');
+    }
+    changed.fare_reconfirmed = true;
+  }
+
+  // A cancel reason only makes sense on a cancelled booking.
+  if (next.status !== 'cancelled' && next.cancel_reason) {
+    next.cancel_reason = null;
+    if (row.cancel_reason) changed.cancel_reason = null; else delete changed.cancel_reason;
+  }
+
   if (needFare.includes(next.status) && next.approved_fare_fjd == null) {
     throw new BookingError(`Enter the approved fare before marking "${next.status.replace('_', ' ')}"`, 400, 'approved_fare_fjd');
   }
@@ -493,6 +523,9 @@ export async function updateBooking(env, body) {
   // A preferred provider is only a request. Confirming needs the operator's
   // acceptance and a vehicle-suitability check recorded by staff.
   if (needProvider.includes(next.status) && !(next.operator_accepted && next.suitability_checked)) {
+    if (checksReset) {
+      throw new BookingError('The operator changed, so the previous acceptance and suitability checks no longer apply — record them again for the new operator before confirming', 400, 'operator_accepted');
+    }
     throw new BookingError('Before confirming, record that the operator accepted this booking and that vehicle suitability (chair weight and width vs lift) was checked', 400, 'operator_accepted');
   }
   if (next.status === 'completed' && row.status !== 'completed' && next.travel_date > fijiToday()) {

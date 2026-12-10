@@ -322,7 +322,7 @@ test('status guardrails: fare before quote/confirm, provider before confirm, rev
   assert.equal((await update(env, { reference: ref, status: 'quote_supplied', approved_fare_fjd: 185 })).res.status, 200);
   assert.equal((await update(env, { reference: ref, status: 'confirmed' })).data.field, 'assigned_provider');
   assert.equal((await update(env, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji' })).data.field, 'operator_accepted');
-  assert.equal((await update(env, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', ...CONFIRM })).res.status, 200);
+  assert.equal((await update(env, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', checks_for_provider: 'tourist-transport-fiji', ...CONFIRM })).res.status, 200);
   assert.equal((await update(env, { reference: ref, status: 'completed' })).res.status, 409, 'not before the travel date');
   travelToday(env, ref);
   assert.equal((await update(env, { reference: ref, status: 'completed' })).res.status, 200);
@@ -353,11 +353,11 @@ test('stats: conversion, revenue (paid only), unmet demand, test/duplicate exclu
   for (let i = 0; i < 6; i++) refs.push((await submit(env, validBody({ travel_time: `0${i}:15` }))).data.reference);
   travelToday(env, refs[0]);
   await update(env, { reference: refs[0], status: 'quote_supplied', approved_fare_fjd: 200 });
-  await update(env, { reference: refs[0], status: 'confirmed', assigned_provider: 'tourist-transport-fiji', ...CONFIRM });
+  await update(env, { reference: refs[0], status: 'confirmed', assigned_provider: 'tourist-transport-fiji', checks_for_provider: 'tourist-transport-fiji', ...CONFIRM });
   await update(env, { reference: refs[0], status: 'completed' });
   await update(env, { reference: refs[0], status: 'paid', platform_revenue_fjd: 30 });
   await update(env, { reference: refs[1], status: 'quote_supplied', approved_fare_fjd: 150 });
-  await update(env, { reference: refs[1], status: 'confirmed', assigned_provider: 'accessible-fiji-rosie', ...CONFIRM });
+  await update(env, { reference: refs[1], status: 'confirmed', assigned_provider: 'accessible-fiji-rosie', checks_for_provider: 'accessible-fiji-rosie', ...CONFIRM });
   await update(env, { reference: refs[2], status: 'cancelled', cancel_reason: 'no_suitable_vehicle' });
   await update(env, { reference: refs[3], status: 'cancelled', cancel_reason: 'test' });
   await update(env, { reference: refs[4], status: 'cancelled', cancel_reason: 'duplicate' });
@@ -455,8 +455,8 @@ test('concurrent conflicting staff edits: exactly one wins, the other gets 409',
   await update(env, { reference: ref, status: 'quote_supplied', approved_fare_fjd: 180 });
   const v = env.DB.raw.prepare('SELECT version FROM transport_bookings WHERE reference = ?').get(ref).version;
   const [x, y] = await Promise.all([
-    update(env, { reference: ref, expected_version: v, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', ...CONFIRM }),
-    update(env, { reference: ref, expected_version: v, status: 'confirmed', assigned_provider: 'accessible-fiji-rosie', ...CONFIRM }),
+    update(env, { reference: ref, expected_version: v, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', checks_for_provider: 'tourist-transport-fiji', ...CONFIRM }),
+    update(env, { reference: ref, expected_version: v, status: 'confirmed', assigned_provider: 'accessible-fiji-rosie', checks_for_provider: 'accessible-fiji-rosie', ...CONFIRM }),
   ]);
   assert.deepEqual([x.res.status, y.res.status].sort(), [200, 409]);
   const row = env.DB.raw.prepare('SELECT assigned_provider, version FROM transport_bookings WHERE reference = ?').get(ref);

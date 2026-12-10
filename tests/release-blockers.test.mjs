@@ -179,7 +179,7 @@ test('C1: a preferred provider is a request only — never auto-assigned or auto
 test('C2: confirming needs operator acceptance AND a suitability check', async () => {
   const e = env();
   const ref = await quoted(e);
-  const base = { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji' };
+  const base = { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', checks_for_provider: 'tourist-transport-fiji' };
   assert.equal((await update(e, base)).status, 400);
   assert.equal((await update(e, { ...base, operator_accepted: true })).status, 400);
   assert.equal((await update(e, { ...base, suitability_checked: true })).status, 400);
@@ -189,7 +189,7 @@ test('C2: confirming needs operator acceptance AND a suitability check', async (
 test('C3: after confirmation the operator, fare and checks are locked', async () => {
   const e = env();
   const ref = await quoted(e);
-  await update(e, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', operator_accepted: true, suitability_checked: true });
+  await update(e, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', checks_for_provider: 'tourist-transport-fiji', operator_accepted: true, suitability_checked: true });
   assert.equal((await update(e, { reference: ref, assigned_provider: 'accessible-fiji-rosie' })).status, 409);
   assert.equal((await update(e, { reference: ref, approved_fare_fjd: 90 })).status, 409);
   assert.equal((await update(e, { reference: ref, operator_accepted: false })).status, 409);
@@ -202,7 +202,7 @@ test('C3: after confirmation the operator, fare and checks are locked', async ()
 test('C4: a trip cannot be completed before its travel date; paid records paid_at once', async () => {
   const e = env();
   const ref = await quoted(e);
-  await update(e, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', operator_accepted: true, suitability_checked: true });
+  await update(e, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', checks_for_provider: 'tourist-transport-fiji', operator_accepted: true, suitability_checked: true });
   assert.equal((await update(e, { reference: ref, status: 'completed' })).status, 409);
   e.DB.raw.prepare("UPDATE transport_bookings SET travel_date = date('now', '+12 hours', '-1 day')").run();
   assert.equal((await update(e, { reference: ref, status: 'completed' })).status, 200);
@@ -218,7 +218,7 @@ test('D1: revenue counts on the day it was paid, requests on the day received', 
   const e = env();
   const ref = await quoted(e);
   e.DB.raw.prepare("UPDATE transport_bookings SET created_at = datetime('now', '-45 days'), travel_date = date('now', '+12 hours', '-40 days')").run();
-  await update(e, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', operator_accepted: true, suitability_checked: true });
+  await update(e, { reference: ref, status: 'confirmed', assigned_provider: 'tourist-transport-fiji', checks_for_provider: 'tourist-transport-fiji', operator_accepted: true, suitability_checked: true });
   await update(e, { reference: ref, status: 'completed' });
   await update(e, { reference: ref, status: 'paid', platform_revenue_fjd: 25.5 });
   const s = await stats(e);
